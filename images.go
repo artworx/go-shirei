@@ -463,6 +463,8 @@ func releaseExternalFrame(data *ImageData) {
 type ImageData struct {
 	image.Config
 	image.RGBA
+	// Opaque is a caller guarantee that every source pixel has alpha 255.
+	Opaque bool
 	// Generation is bumped whenever the pixels behind this id are established
 	// or replaced (async decode completion, UseImage replacement, a new
 	// ExternalFrame). The region raster cache folds (ImageId, Generation) into
@@ -653,12 +655,28 @@ func rgbaSameBacking(a, b *image.RGBA) bool {
 // every frame while visible). Safe to call from any goroutine without the
 // frame lock.
 func UseImage(key string, rgba *image.RGBA) ImageId {
+	return useImage(key, rgba, false)
+}
+
+// UseOpaqueImage is UseImage for a caller-known fully opaque raster. The
+// promise enables a SIMD paint path in software backends without rescanning the
+// same generated image every frame.
+func UseOpaqueImage(key string, rgba *image.RGBA) ImageId {
+	return useImage(key, rgba, true)
+}
+
+func useImage(key string, rgba *image.RGBA, opaque bool) ImageId {
 	if rgba == nil {
 		return 0
 	}
 	res.imageMu.Lock()
 	if id := res.imageKeys[key]; id != 0 {
 		if cur := res.imageIds[id]; cur != nil && cur.External == nil && rgbaSameBacking(&cur.RGBA, rgba) {
+			if opaque && !cur.Opaque {
+				updated := *cur
+				updated.Opaque = true
+				res.imageIds[id] = &updated
+			}
 			touchImageLocked(id)
 			res.imageMu.Unlock()
 			return id
@@ -667,6 +685,7 @@ func UseImage(key string, rgba *image.RGBA) ImageId {
 	data := &ImageData{
 		Config:     image.Config{Width: rgba.Bounds().Dx(), Height: rgba.Bounds().Dy()},
 		RGBA:       *rgba,
+		Opaque:     opaque,
 		Generation: nextImageGeneration(),
 	}
 	id, old := putImageLocked(key, data)
