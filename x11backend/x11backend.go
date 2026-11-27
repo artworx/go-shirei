@@ -62,6 +62,7 @@ func Run(fn shirei.FrameFn) {
 
 	setup := xproto.Setup(X)
 	screen = setup.DefaultScreen(X)
+	observePrimaryMonitor()
 	currentWindow.depth = screen.RootDepth
 	maxReq = int(setup.MaximumRequestLength) * 4
 	argbVisual = detectARGBVisual()

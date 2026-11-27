@@ -31,5 +31,5 @@ func ClosePopupWindow(window PopupWindow) { closePopupWindow(window) }
 // top-left-origin screen points as PopupWindowOptions.ScreenPosition. Safe from
 // any goroutine on macOS, Windows, and Wayland. Wayland moves layer windows
 // between outputs, deferring migration during a primary-button drag until release.
-// Ordinary Wayland toplevels and other backends ignore it.
+// On X11 call from the UI thread. Ordinary Wayland toplevels ignore it.
 func MovePopupWindow(window PopupWindow, position *shirei.Vec2) { movePopupWindow(window, position) }

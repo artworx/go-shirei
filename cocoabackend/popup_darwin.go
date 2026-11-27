@@ -360,11 +360,20 @@ func placePopup(w *windowState, position, screenPosition *shirei.Vec2) {
 	y := owner.Origin.Y + (owner.Size.Height+frame.Size.Height)/2
 	switch {
 	case screenPosition != nil:
-		screen = objc.ID(objc.GetClass("NSScreen")).Send(sel("mainScreen"))
+		screen = primaryScreen()
 		if screen != 0 {
 			display := objc.Send[nsRect](screen, sel("frame"))
 			x = float64(screenPosition[0])
 			y = display.Origin.Y + display.Size.Height - float64(screenPosition[1])
+			screens := objc.ID(objc.GetClass("NSScreen")).Send(sel("screens"))
+			for i := uint64(0); i < objc.Send[uint64](screens, sel("count")); i++ {
+				candidate := screens.Send(sel("objectAtIndex:"), i)
+				r := objc.Send[nsRect](candidate, sel("frame"))
+				if x >= r.Origin.X && x < r.Origin.X+r.Size.Width && y > r.Origin.Y && y <= r.Origin.Y+r.Size.Height {
+					screen = candidate
+					break
+				}
+			}
 		}
 	case position != nil:
 		content := objc.Send[nsRect](w.owner.gWindow, sel("contentRectForFrameRect:"), owner)
@@ -400,4 +409,43 @@ func FocusPopupWindow(id shirei.PopupWindow) {
 		}
 		w.gWindow.Send(sel("makeKeyAndOrderFront:"), objc.ID(0))
 	}
+}
+
+func primaryScreen() objc.ID {
+	return objc.ID(objc.GetClass("NSScreen")).Send(sel("screens")).Send(sel("firstObject"))
+}
+func primaryTop() float64 {
+	frame := objc.Send[nsRect](primaryScreen(), sel("frame"))
+	return frame.Origin.Y + frame.Size.Height
+}
+func ScreenPointer() (shirei.Vec2, bool) {
+	if mainWindow.gWindow == 0 {
+		return shirei.Vec2{}, false
+	}
+	p := objc.Send[nsPoint](objc.ID(objc.GetClass("NSEvent")), sel("mouseLocation"))
+	return shirei.Vec2{float32(p.X), float32(primaryTop() - p.Y)}, true
+}
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	point := nsPoint{X: float64(p[0]), Y: primaryTop() - float64(p[1])}
+	cls := objc.ID(objc.GetClass("NSWindow"))
+	number := objc.Send[int64](cls, sel("windowNumberAtPoint:belowWindowWithWindowNumber:"), point, int64(0))
+	if w := popupWindows[ignore]; w != nil && objc.Send[int64](w.gWindow, sel("windowNumber")) == number {
+		number = objc.Send[int64](cls, sel("windowNumberAtPoint:belowWindowWithWindowNumber:"), point, number)
+	}
+	if number != 0 {
+		obj := objc.ID(objc.GetClass("NSApplication")).Send(sel("sharedApplication")).Send(sel("windowWithWindowNumber:"), number)
+		if w := windowsByObject[obj]; w != nil {
+			frame := objc.Send[nsRect](obj, sel("frame"))
+			r := objc.Send[nsRect](obj, sel("contentRectForFrameRect:"), frame)
+			if local, ok := contentPoint(r, point); ok {
+				return w.popupID, local, true
+			}
+		}
+	}
+	return 0, shirei.Vec2{}, false
+}
+
+func contentPoint(r nsRect, p nsPoint) (shirei.Vec2, bool) {
+	local := shirei.Vec2{float32(p.X - r.Origin.X), float32(r.Origin.Y + r.Size.Height - p.Y)}
+	return local, shirei.RectContainsPoint(shirei.Rect{Size: shirei.Vec2{float32(r.Size.Width), float32(r.Size.Height)}}, local)
 }

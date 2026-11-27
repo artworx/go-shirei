@@ -4,10 +4,48 @@ package x11backend
 
 import (
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/randr"
 	"github.com/jezek/xgb/xinerama"
 	"github.com/jezek/xgb/xproto"
 	"go.hasen.dev/shirei"
 )
+
+// The X root spans the virtual desktop. Public screen points start at
+// the primary monitor, which can have other monitors to its left or above.
+var primaryOrigin shirei.Vec2
+
+func observePrimaryMonitor() {
+	if randr.Init(X) != nil {
+		return
+	}
+	version, err := randr.QueryVersion(X, 1, 5).Reply()
+	if err != nil || version.MajorVersion == 1 && version.MinorVersion < 5 {
+		return
+	}
+	randr.SelectInput(X, screen.Root, randr.NotifyMaskScreenChange|randr.NotifyMaskCrtcChange|randr.NotifyMaskOutputChange|randr.NotifyMaskResourceChange)
+	refreshPrimaryMonitor()
+}
+func refreshPrimaryMonitor() {
+	reply, err := randr.GetMonitors(X, screen.Root, true).Reply()
+	if err != nil {
+		return
+	}
+	primaryOrigin = shirei.Vec2{}
+	for _, m := range reply.Monitors {
+		if m.Primary {
+			primaryOrigin = shirei.Vec2{float32(m.X), float32(m.Y)}
+			break
+		}
+	}
+}
+func rootPixels(p shirei.Vec2) (int, int) {
+	point := shirei.Vec2Add(primaryOrigin, shirei.Vec2Mul(p, mainWindow.windowScale))
+	return int(point[0]), int(point[1])
+}
+
+func screenLogicalPoint(x, y float32) shirei.Vec2 {
+	return shirei.Vec2Mul(shirei.Vec2Sub(shirei.Vec2{x, y}, primaryOrigin), 1/mainWindow.windowScale)
+}
 
 // updateWindowPosition records the window's root position in screen logical
 // points, with the origin at the top-left of the display. Call on the UI thread
@@ -20,20 +58,13 @@ func updateWindowPosition(w *windowState) {
 	if err != nil || origin == nil {
 		return
 	}
-	scale := w.windowScale
-	if scale <= 0 {
-		scale = 1
-	}
-	w.ui.Host.WindowPosition = shirei.Vec2{
-		float32(origin.DstX) / scale,
-		float32(origin.DstY) / scale,
-	}
+	w.ui.Host.WindowPosition = screenLogicalPoint(float32(origin.DstX), float32(origin.DstY))
 	w.ui.Host.WindowPositionKnown = true
 }
 
 // placePopupWindow constrains placement to the owner's monitor and the desktop
 // work area, which excludes reserved space such as panels and taskbars.
-func placePopupWindow(w *windowState, position *shirei.Vec2) {
+func placePopupWindow(w *windowState, position, screenPosition *shirei.Vec2) {
 	owner := w.owner
 	origin, err := xproto.TranslateCoordinates(X, owner.win, screen.Root, 0, 0).Reply()
 	if err != nil {
@@ -44,6 +75,9 @@ func placePopupWindow(w *windowState, position *shirei.Vec2) {
 	if xinerama.Init(X) == nil {
 		if monitors, err := xinerama.QueryScreens(X).Reply(); err == nil {
 			cx, cy := ox+owner.curW/2, oy+owner.curH/2
+			if screenPosition != nil {
+				cx, cy = rootPixels(*screenPosition)
+			}
 			for _, m := range monitors.ScreenInfo {
 				x, y := int(m.XOrg), int(m.YOrg)
 				if cx >= x && cy >= y && cx < x+int(m.Width) && cy < y+int(m.Height) {
@@ -67,6 +101,9 @@ func placePopupWindow(w *windowState, position *shirei.Vec2) {
 	x, y := ox+(owner.curW-w.curW)/2, oy+(owner.curH-w.curH)/2
 	if position != nil {
 		x, y = ox+int(position[0]*w.windowScale), oy+int(position[1]*w.windowScale)
+	}
+	if screenPosition != nil {
+		x, y = rootPixels(*screenPosition)
 	}
 	x, y = max(left, min(x, right-w.curW)), max(top, min(y, bottom-w.curH))
 	xproto.ConfigureWindow(X, w.win, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(x), uint32(y)})

@@ -22,3 +22,9 @@ func SetPopupWindowTitle(id PopupWindow, title string) { cocoabackend.SetPopupWi
 
 // FocusPopupWindow operates on the UI thread.
 func FocusPopupWindow(id PopupWindow) { cocoabackend.FocusPopupWindow(id) }
+
+func ScreenPointer() (shirei.Vec2, bool) { return cocoabackend.ScreenPointer() }
+
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	return cocoabackend.HitTestWindow(p, ignore)
+}

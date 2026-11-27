@@ -352,3 +352,52 @@ func FocusPopupWindow(id shirei.PopupWindow) {
 		procSetFocus.Call(uintptr(w.hwnd))
 	}
 }
+
+var getCursorPos = user32.NewProc("GetCursorPos")
+var windowFromPoint = user32.NewProc("WindowFromPoint")
+var getAncestor = user32.NewProc("GetAncestor")
+var getNextWindow = user32.NewProc("GetWindow")
+var isVisible = user32.NewProc("IsWindowVisible")
+var screenToClient = user32.NewProc("ScreenToClient")
+
+func ScreenPointer() (shirei.Vec2, bool) {
+	var p win32Point
+	r, _, _ := getCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	return shirei.Vec2Mul(shirei.Vec2{float32(p.X), float32(p.Y)}, 1/dpiScale()), r != 0
+}
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	scale := dpiScale()
+	x, y := int32(p[0]*scale), int32(p[1]*scale)
+	// POINT is passed by value, in one word on Win64 and two on Win32.
+	var h uintptr
+	if unsafe.Sizeof(h) == 8 {
+		h, _, _ = windowFromPoint.Call(uintptr(uint64(uint32(x)) | uint64(uint32(y))<<32))
+	} else {
+		h, _, _ = windowFromPoint.Call(uintptr(x), uintptr(y))
+	}
+	h, _, _ = getAncestor.Call(h, 2)                   // GA_ROOT
+	for ; h != 0; h, _, _ = getNextWindow.Call(h, 2) { // GW_HWNDNEXT after skipping a ghost
+		w := windowsByHandle[h]
+		if w != nil && ignore != 0 && w.popupID == ignore {
+			continue
+		}
+		if v, _, _ := isVisible.Call(h); v == 0 {
+			continue
+		}
+		var r win32Rect
+		procGetWindowRect.Call(h, uintptr(unsafe.Pointer(&r)))
+		if x < r.Left || y < r.Top || x >= r.Right || y >= r.Bottom {
+			continue
+		}
+		if w != nil {
+			q := win32Point{X: x, Y: y}
+			screenToClient.Call(h, uintptr(unsafe.Pointer(&q)))
+			procGetClientRect.Call(h, uintptr(unsafe.Pointer(&r)))
+			if q.X >= 0 && q.Y >= 0 && q.X < r.Right && q.Y < r.Bottom {
+				return w.popupID, shirei.Vec2Mul(shirei.Vec2{float32(q.X), float32(q.Y)}, 1/scale), true
+			}
+		}
+		break
+	}
+	return 0, shirei.Vec2{}, false
+}

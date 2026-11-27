@@ -27,7 +27,7 @@ type PopupWindowOptions struct {
 
 	// ScreenPosition places the popup's top-left corner in screen points, with
 	// the origin at the top-left of the main display. It overrides Position.
-	// Supported on macOS, Windows, and Wayland layer windows. Wayland uses
+	// Supported on macOS, Windows, X11, and Wayland layer windows. Wayland uses
 	// the compositor logical desktop origin; without xdg-output geometry the
 	// coordinates are local to the selected output. Layer windows select the
 	// containing or nearest output and clamp to its bounds, including reserved

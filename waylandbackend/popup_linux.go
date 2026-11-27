@@ -311,3 +311,8 @@ func FocusPopupWindow(id shirei.PopupWindow) {
 		requestActivation(w)
 	}
 }
+
+func ScreenPointer() (shirei.Vec2, bool) { return shirei.Vec2{}, false }
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	return 0, shirei.Vec2{}, false
+}

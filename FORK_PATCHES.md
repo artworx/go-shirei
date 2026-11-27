@@ -14,6 +14,10 @@ integration commits retain only their surviving implementation; historical audit
 claims are not new verification claims. Diagnostics work was explicitly discarded
 by the user and is excluded from this upgrade.
 
+## Desktop tab dragging
+
+Desktop window probes expose the global pointer and frontmost content window for cross-window drags. Cocoa, X11 and Win32 return logical content coordinates and allow a drag overlay to be skipped. Wayland toplevels use source-local input. X11 accepts screen-positioned popup placement.
+
 ## Patch decisions
 
 | Previous commit | Contribution | Decision | Evidence / adaptation |

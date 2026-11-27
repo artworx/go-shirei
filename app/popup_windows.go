@@ -22,3 +22,9 @@ func SetPopupWindowTitle(id PopupWindow, title string) { win32backend.SetPopupWi
 
 // FocusPopupWindow operates on the UI thread.
 func FocusPopupWindow(id PopupWindow) { win32backend.FocusPopupWindow(id) }
+
+func ScreenPointer() (shirei.Vec2, bool) { return win32backend.ScreenPointer() }
+
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	return win32backend.HitTestWindow(p, ignore)
+}

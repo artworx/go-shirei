@@ -26,6 +26,8 @@ func closePopupWindow(window PopupWindow) {
 func movePopupWindow(id PopupWindow, position *shirei.Vec2) {
 	if useWayland {
 		waylandbackend.MovePopupWindow(id, position)
+	} else {
+		x11backend.MovePopupWindow(id, position)
 	}
 }
 
@@ -45,4 +47,18 @@ func FocusPopupWindow(id PopupWindow) {
 	} else {
 		x11backend.FocusPopupWindow(id)
 	}
+}
+
+func ScreenPointer() (shirei.Vec2, bool) {
+	if useWayland {
+		return waylandbackend.ScreenPointer()
+	}
+	return x11backend.ScreenPointer()
+}
+
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	if useWayland {
+		return waylandbackend.HitTestWindow(p, ignore)
+	}
+	return x11backend.HitTestWindow(p, ignore)
 }

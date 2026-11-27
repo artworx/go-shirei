@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/jezek/xgb"
+	"github.com/jezek/xgb/randr"
 	"github.com/jezek/xgb/xproto"
 	g "go.hasen.dev/generic"
 	"go.hasen.dev/shirei"
@@ -79,7 +80,7 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		xgb.Put32(data, uint32(owner.win))
 		xproto.ChangeProperty(X, xproto.PropModeReplace, w.win, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data)
 	}
-	placePopupWindow(w, options.Position)
+	placePopupWindow(w, options.Position, options.ScreenPosition)
 	return w.popupID, nil
 }
 
@@ -180,6 +181,9 @@ func updatePopupWindows() {
 func dispatchEvent(ev xgb.Event) {
 	var id xproto.Window
 	switch e := ev.(type) {
+	case randr.NotifyEvent, randr.ScreenChangeNotifyEvent:
+		refreshPrimaryMonitor()
+		return
 	case xproto.ExposeEvent:
 		id = e.Window
 	case xproto.ConfigureNotifyEvent:
@@ -238,5 +242,85 @@ func FocusMainWindow() {
 	if X != nil && mainWindow.win != 0 {
 		xproto.ConfigureWindow(X, mainWindow.win, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
 		xproto.SetInputFocus(X, xproto.InputFocusParent, mainWindow.win, xproto.TimeCurrentTime)
+	}
+}
+
+func ScreenPointer() (shirei.Vec2, bool) {
+	if X != nil {
+		p, err := xproto.QueryPointer(X, screen.Root).Reply()
+		if err == nil && p.SameScreen {
+			return screenLogicalPoint(float32(p.RootX), float32(p.RootY)), true
+		}
+	}
+	return shirei.Vec2{}, false
+}
+
+// Follow the visible child at each level through window-manager decoration frames.
+func HitTestWindow(p shirei.Vec2, ignore shirei.PopupWindow) (shirei.PopupWindow, shirei.Vec2, bool) {
+	if X == nil {
+		return 0, shirei.Vec2{}, false
+	}
+	px, py := rootPixels(p)
+	x, y := int16(px), int16(py)
+	// In the usual case X already knows the topmost visible child, including
+	// shaped windows and reparenting frames. Only enumerate behind an ignored overlay.
+	for parent := screen.Root; ; {
+		r, err := xproto.TranslateCoordinates(X, screen.Root, parent, x, y).Reply()
+		if err != nil {
+			return 0, shirei.Vec2{}, false
+		}
+		if w := windowsByID[parent]; w != nil {
+			if ignore != 0 && w.popupID == ignore {
+				break
+			}
+			return x11ContentPoint(w, r.DstX, r.DstY)
+		}
+		if r.Child == 0 {
+			return 0, shirei.Vec2{}, false
+		}
+		parent = r.Child
+	}
+	tree, err := xproto.QueryTree(X, screen.Root).Reply()
+	if err == nil {
+		for i := len(tree.Children) - 1; i >= 0; i-- {
+			child := tree.Children[i]
+			attr, e := xproto.GetWindowAttributes(X, child).Reply()
+			if e != nil || attr.MapState != xproto.MapStateViewable {
+				continue
+			}
+			g, e := xproto.GetGeometry(X, xproto.Drawable(child)).Reply()
+			if e != nil || x < g.X || y < g.Y || int(x) >= int(g.X)+int(g.Width) || int(y) >= int(g.Y)+int(g.Height) {
+				continue
+			}
+			for child != 0 {
+				r, e := xproto.TranslateCoordinates(X, screen.Root, child, x, y).Reply()
+				if e != nil {
+					return 0, shirei.Vec2{}, false
+				}
+				if w := windowsByID[child]; w != nil {
+					if ignore != 0 && w.popupID == ignore {
+						break
+					}
+					return x11ContentPoint(w, r.DstX, r.DstY)
+				}
+				child = r.Child
+				if child == 0 {
+					return 0, shirei.Vec2{}, false
+				}
+			}
+		}
+	}
+	return 0, shirei.Vec2{}, false
+}
+func x11ContentPoint(w *windowState, x, y int16) (shirei.PopupWindow, shirei.Vec2, bool) {
+	if x < 0 || y < 0 || int(x) >= w.curW || int(y) >= w.curH {
+		return 0, shirei.Vec2{}, false
+	}
+	return w.popupID, shirei.Vec2Mul(shirei.Vec2{float32(x), float32(y)}, 1/w.windowScale), true
+}
+
+func MovePopupWindow(id shirei.PopupWindow, p *shirei.Vec2) {
+	if w := popupWindows[id]; w != nil {
+		placePopupWindow(w, nil, p)
 	}
 }
