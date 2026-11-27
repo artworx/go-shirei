@@ -28,3 +28,21 @@ func movePopupWindow(id PopupWindow, position *shirei.Vec2) {
 		waylandbackend.MovePopupWindow(id, position)
 	}
 }
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id PopupWindow, title string) {
+	if useWayland {
+		waylandbackend.SetPopupWindowTitle(id, title)
+	} else {
+		x11backend.SetPopupWindowTitle(id, title)
+	}
+}
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id PopupWindow) {
+	if useWayland {
+		waylandbackend.FocusPopupWindow(id)
+	} else {
+		x11backend.FocusPopupWindow(id)
+	}
+}

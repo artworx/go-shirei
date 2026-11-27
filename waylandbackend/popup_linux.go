@@ -36,6 +36,9 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		return 0, fmt.Errorf("OpenPopupWindow must run on the UI thread after Run starts")
 	}
 	owner := currentWindow
+	if options.TopLevel && !options.Floating {
+		owner = mainWindow
+	}
 	if !mainWindow.ready || mainCloseRequested || owner.closed || owner.closing {
 		return 0, fmt.Errorf("OpenPopupWindow requires a running owner window")
 	}
@@ -76,6 +79,7 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		w.position = &p
 	}
 	w.windowScale = owner.windowScale
+	w.onCloseRequest = options.OnCloseRequest
 	w.ui.Host.WindowSize = shirei.Vec2{float32(options.Width), float32(options.Height)}
 	w.ui.Host.GlyphCacheBudgetBytes = glyphCacheBudget
 	w.ui.Host.TransparentBackground = options.Transparent
@@ -110,6 +114,8 @@ func ClosePopupWindow(id shirei.PopupWindow) {
 }
 
 func requestWindowClose(w *windowState) {
+	leave := enterWindow(w)
+	defer leave()
 	if w == mainWindow {
 		if shirei.HandleQuitRequest() {
 			return
@@ -119,7 +125,7 @@ func requestWindowClose(w *windowState) {
 		} else {
 			mainCloseRequested = true
 		}
-	} else {
+	} else if w.onCloseRequest == nil || !w.onCloseRequest() {
 		ClosePopupWindow(w.popupID)
 	}
 }
@@ -286,4 +292,22 @@ func disposeWindow(w *windowState) {
 		w.unsubscribe()
 	}
 	*w = windowState{closed: true}
+}
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id shirei.PopupWindow, title string) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		w.winTitle = title
+		if w.xdgToplevel != nil {
+			_ = w.xdgToplevel.SetTitle(title)
+		}
+		w.ui.RequestFrame()
+	}
+}
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id shirei.PopupWindow) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		requestActivation(w)
+	}
 }

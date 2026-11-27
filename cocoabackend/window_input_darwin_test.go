@@ -52,3 +52,22 @@ func TestPopupCloseDoesNotRequestApplicationQuit(t *testing.T) {
 		t.Fatal("popup close requested application quit")
 	}
 }
+
+func TestPopupCloseVetoRunsInDocumentContext(t *testing.T) {
+	const window objc.ID = 0x1236
+	w := newWindowState(shirei.NewUI())
+	windowsByObject[window] = w
+	defer delete(windowsByObject, window)
+	before := shirei.ActiveUI()
+	calls := 0
+	w.onCloseRequest = func() bool {
+		calls++
+		if currentWindow != w || shirei.ActiveUI() != w.ui {
+			t.Error("wrong close context")
+		}
+		return true
+	}
+	if appWindowShouldClose(0, 0, window) || calls != 1 || shirei.ActiveUI() != before || w.closing {
+		t.Fatal("native close did not preserve vetoed document")
+	}
+}

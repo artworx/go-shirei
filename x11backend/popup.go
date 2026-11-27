@@ -36,6 +36,9 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		return 0, fmt.Errorf("OpenPopupWindow must run on the UI thread after Run starts")
 	}
 	owner := currentWindow
+	if options.TopLevel && !options.Floating {
+		owner = mainWindow
+	}
 	if owner.closed || mainCloseRequested {
 		return 0, fmt.Errorf("OpenPopupWindow requires a running owner window")
 	}
@@ -49,6 +52,7 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		return 0, fmt.Errorf("X11 ARGB visual unavailable")
 	}
 	w := &windowState{ui: shirei.NewUI(), owner: owner, frameFn: root, winTitle: options.Title, winW: options.Width, winH: options.Height, windowScale: owner.windowScale, undecorated: options.Undecorated, dirty: true, onClose: options.OnClose}
+	w.onCloseRequest = options.OnCloseRequest
 	w.ui.Host.WindowSize = shirei.Vec2{float32(options.Width), float32(options.Height)}
 	w.ui.Host.WindowScale = w.windowScale
 	w.ui.Host.GlyphCacheBudgetBytes = glyphCacheBudget
@@ -70,9 +74,11 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 	popupWindows[w.popupID] = w
 	windowsByID[w.win] = w
 	w.unsubscribe = shirei.RegisterWindowUI(w.ui)
-	data := make([]byte, 4)
-	xgb.Put32(data, uint32(owner.win))
-	xproto.ChangeProperty(X, xproto.PropModeReplace, w.win, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data)
+	if !options.TopLevel {
+		data := make([]byte, 4)
+		xgb.Put32(data, uint32(owner.win))
+		xproto.ChangeProperty(X, xproto.PropModeReplace, w.win, xproto.AtomWmTransientFor, xproto.AtomWindow, 32, 1, data)
+	}
 	placePopupWindow(w, options.Position)
 	return w.popupID, nil
 }
@@ -210,4 +216,27 @@ func dispatchEvent(ev xgb.Event) {
 	leave := enterWindow(w)
 	defer leave()
 	w.dirty = handleEvent(ev) || w.dirty
+}
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id shirei.PopupWindow, title string) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		xproto.ChangeProperty(X, xproto.PropModeReplace, w.win, xproto.AtomWmName, xproto.AtomString, 8, uint32(len(title)), []byte(title))
+		xproto.ChangeProperty(X, xproto.PropModeReplace, w.win, internAtom("_NET_WM_NAME"), internAtom("UTF8_STRING"), 8, uint32(len(title)), []byte(title))
+	}
+}
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id shirei.PopupWindow) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		xproto.ConfigureWindow(X, w.win, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
+		xproto.SetInputFocus(X, xproto.InputFocusParent, w.win, xproto.TimeCurrentTime)
+	}
+}
+
+func FocusMainWindow() {
+	if X != nil && mainWindow.win != 0 {
+		xproto.ConfigureWindow(X, mainWindow.win, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
+		xproto.SetInputFocus(X, xproto.InputFocusParent, mainWindow.win, xproto.TimeCurrentTime)
+	}
 }

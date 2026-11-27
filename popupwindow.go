@@ -76,6 +76,10 @@ type PopupWindowOptions struct {
 	// subject to compositor policy. Floating takes precedence.
 	TopLevel bool
 
+	// OnCloseRequest runs in the popup UI context on native close. Returning true
+	// keeps the window open. ClosePopupWindow bypasses this callback.
+	OnCloseRequest func() bool
+
 	// OnClose runs once on the UI thread after the window closes, including
 	// when its owner closes. Process exit (including app.Quit) does not call it.
 	OnClose func()

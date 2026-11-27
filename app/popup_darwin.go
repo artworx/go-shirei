@@ -16,3 +16,9 @@ func closePopupWindow(window PopupWindow) { cocoabackend.ClosePopupWindow(window
 func movePopupWindow(window PopupWindow, position *shirei.Vec2) {
 	cocoabackend.MovePopupWindow(window, position)
 }
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id PopupWindow, title string) { cocoabackend.SetPopupWindowTitle(id, title) }
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id PopupWindow) { cocoabackend.FocusPopupWindow(id) }

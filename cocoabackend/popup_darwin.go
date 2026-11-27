@@ -39,6 +39,9 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		return 0, fmt.Errorf("OpenPopupWindow must run on the UI thread")
 	}
 	owner := currentWindow
+	if options.TopLevel && !options.Floating {
+		owner = mainWindow
+	}
 	if !mainWindow.ready || owner.closing || owner.closed {
 		return 0, fmt.Errorf("OpenPopupWindow requires a running owner window")
 	}
@@ -55,6 +58,7 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 	w.popupNonactivating = options.Nonactivating
 	w.popupExactPosition = options.ExactScreenPosition
 	w.popupTopLevel = options.TopLevel
+	w.onCloseRequest = options.OnCloseRequest
 	w.ui.Host.WindowSize = shirei.Vec2{float32(options.Width), float32(options.Height)}
 	w.ui.Host.GlyphCacheBudgetBytes = glyphCacheBudget
 	w.ui.Host.TransparentBackground = options.Transparent
@@ -65,7 +69,8 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 	defer leave()
 	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(sel("new"))
 	defer pool.Send(sel("drain"))
-	if !createNativeWindow(options.Title, options.Width, options.Height, options.Transparent, options.Undecorated, true) {
+	panel := !options.TopLevel || options.Floating || options.Nonactivating
+	if !createNativeWindow(options.Title, options.Width, options.Height, options.Transparent, options.Undecorated, panel) {
 		return 0, fmt.Errorf("could not create popup window")
 	}
 	enableZerocopy()
@@ -140,7 +145,11 @@ func appWindowShouldClose(_ objc.ID, _ objc.SEL, window objc.ID) bool {
 		mainCloseRequested = true
 		schedulePopupUpdate()
 	} else {
-		ClosePopupWindow(w.popupID)
+		leave := enterWindow(w)
+		defer leave()
+		if w.onCloseRequest == nil || !w.onCloseRequest() {
+			ClosePopupWindow(w.popupID)
+		}
 	}
 	return false
 }
@@ -323,7 +332,7 @@ func disposePopup(w *windowState, callbacks *[]popupClosedCallback) {
 		delete(surfaceWindows, surface.ref)
 		ioSurfaceRelease(surface.ref)
 	}
-	if !w.popupFloating {
+	if !w.popupFloating && !w.popupTopLevel {
 		w.owner.gWindow.Send(sel("removeChildWindow:"), w.gWindow)
 	}
 	w.gWindow.Send(sel("setDelegate:"), objc.ID(0))
@@ -374,4 +383,21 @@ func placePopup(w *windowState, position, screenPosition *shirei.Vec2) {
 		y = math.Min(visible.Origin.Y+visible.Size.Height, math.Max(y, visible.Origin.Y+frame.Size.Height))
 	}
 	w.gWindow.Send(sel("setFrameTopLeftPoint:"), nsPoint{X: x, Y: y})
+}
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id shirei.PopupWindow, title string) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		w.gWindow.Send(sel("setTitle:"), nsString(title))
+	}
+}
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id shirei.PopupWindow) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		if objc.Send[bool](w.gWindow, sel("isMiniaturized")) {
+			w.gWindow.Send(sel("deminiaturize:"), objc.ID(0))
+		}
+		w.gWindow.Send(sel("makeKeyAndOrderFront:"), objc.ID(0))
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"math"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"unsafe"
 
 	"go.hasen.dev/shirei"
@@ -45,6 +46,9 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 		return 0, fmt.Errorf("OpenPopupWindow must run on the UI thread after Run starts")
 	}
 	owner := currentWindow
+	if options.TopLevel && !options.Floating {
+		owner = mainWindow
+	}
 	if !mainWindow.ready || mainCloseRequested || owner.closed || owner.closing {
 		return 0, fmt.Errorf("OpenPopupWindow requires a running owner window")
 	}
@@ -63,6 +67,7 @@ func OpenPopupWindow(options shirei.PopupWindowOptions, root shirei.FrameFn) (sh
 	w.winFloating, w.winFocus = options.Floating, options.Focus
 	w.winTopLevel, w.winExactPosition = options.TopLevel, options.ExactScreenPosition
 	w.winNonactivating = options.Nonactivating
+	w.onCloseRequest = options.OnCloseRequest
 	w.ui.Host.WindowSize = shirei.Vec2{float32(options.Width), float32(options.Height)}
 	w.ui.Host.GlyphCacheBudgetBytes = glyphCacheBudget
 	w.ui.Host.TransparentBackground = options.Transparent
@@ -325,4 +330,25 @@ func placePopup(w *windowState, position, screenPosition *shirei.Vec2) {
 		}
 	}
 	procSetWindowPos.Call(uintptr(w.hwnd), 0, uintptr(x), uintptr(y), 0, 0, swpNozorder|swpNoactivate|1)
+}
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id shirei.PopupWindow, title string) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		p, err := syscall.UTF16PtrFromString(title)
+		if err == nil {
+			procSendMessageW.Call(uintptr(w.hwnd), 0x000C, 0, uintptr(unsafe.Pointer(p)))
+		}
+	}
+}
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id shirei.PopupWindow) {
+	if w := popupWindows[id]; w != nil && !w.closed {
+		if minimized, _, _ := procIsIconic.Call(uintptr(w.hwnd)); minimized != 0 {
+			procShowWindow.Call(uintptr(w.hwnd), swRestore)
+		}
+		procSetForegroundWindow.Call(uintptr(w.hwnd))
+		procSetFocus.Call(uintptr(w.hwnd))
+	}
 }

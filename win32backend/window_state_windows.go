@@ -12,6 +12,7 @@ type windowState struct {
 	unsubscribe            func()
 	owner                  *windowState
 	popupID                shirei.PopupWindow
+	onCloseRequest         func() bool
 	onClose                func()
 	ready, closing, closed bool
 	access                 *windowAccess

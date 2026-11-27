@@ -7,8 +7,9 @@ type PopupWindowOptions = shirei.PopupWindowOptions
 
 // OpenPopupWindow opens a keyboard-capable auxiliary window owned by the
 // calling window. Call once from a UI interaction, rather than on every frame.
-// The root's first frame runs after this call returns. Focus loss does not close
-// the popup. Closing its owner closes it. Supported on macOS, Windows, Wayland,
+// The root's first frame runs after this call returns. Focus loss keeps the
+// popup open. Closing its owner closes it. A non-floating TopLevel popup uses
+// the main window as its lifetime owner. Supported on macOS, Windows, Wayland,
 // and X11; other backends return an error. Wayland placement and activation follow compositor policy.
 // On Windows, TopLevel creates an unowned normal-level utility window.
 // Calls must originate on the UI thread after Run starts.

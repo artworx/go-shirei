@@ -589,3 +589,17 @@ exit cleanup. The application owns saving, conflict recovery and final exit.
 
 Verification is recorded in [Daymark's shared-object verification report](../daymark-ui/docs/application-state-verification.md). The
 existing rendering/text patch stack and snapshot baselines remain unchanged.
+
+## Peer document windows
+
+Daymark uses activating, non-floating TopLevel popups for secondary Page
+windows. Their lifetime is anchored to the main window so closing the window
+that initiated extraction leaves the new peer open. Cocoa uses an NSWindow
+with ordinary document chrome. X11 omits the transient-for property. The
+optional OnCloseRequest hook runs in the native popup's UI context before a
+user close. Programmatic closure remains unconditional. Popup focus and title
+operations run on the UI thread, with activation subject to desktop policy.
+
+Run `go test ./...` here and `go test -race . -run 'TestSecondary|TestWindowTransfer'`
+in the sibling desktop checkout to exercise the native hook and application
+lifecycle.

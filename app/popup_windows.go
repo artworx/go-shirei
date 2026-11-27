@@ -16,3 +16,9 @@ func closePopupWindow(window PopupWindow) { win32backend.ClosePopupWindow(window
 func movePopupWindow(window PopupWindow, position *shirei.Vec2) {
 	win32backend.MovePopupWindow(window, position)
 }
+
+// SetPopupWindowTitle operates on the UI thread.
+func SetPopupWindowTitle(id PopupWindow, title string) { win32backend.SetPopupWindowTitle(id, title) }
+
+// FocusPopupWindow operates on the UI thread.
+func FocusPopupWindow(id PopupWindow) { win32backend.FocusPopupWindow(id) }

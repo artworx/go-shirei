@@ -929,8 +929,10 @@ func createNativeWindow(title string, width, height int, transparent, undecorate
 	windowsByObject[w.gWindow] = w
 	w.gWindow.Send(sel("setReleasedWhenClosed:"), false)
 	w.gWindow.Send(sel("setTitle:"), nsString(title))
-	if panel {
-		w.gWindow.Send(sel("setTabbingMode:"), uint(2)) // NSWindowTabbingModeDisallowed
+	if panel || w.popupTopLevel {
+		w.gWindow.Send(sel("setTabbingMode:"), uint(2))
+	}
+	if panel { // NSWindowTabbingModeDisallowed
 		w.gWindow.Send(sel("setFloatingPanel:"), true)
 		w.gWindow.Send(sel("setHidesOnDeactivate:"), !w.popupFloating)
 		w.gWindow.Send(sel("setBecomesKeyOnlyIfNeeded:"), false)

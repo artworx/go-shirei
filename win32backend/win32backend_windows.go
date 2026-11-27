@@ -491,7 +491,7 @@ func wndProc(hWnd, msg, wparam, lparam uintptr) uintptr {
 				return 0
 			}
 			mainCloseRequested = true
-		} else {
+		} else if w.onCloseRequest == nil || !w.onCloseRequest() {
 			ClosePopupWindow(w.popupID)
 		}
 		return 0

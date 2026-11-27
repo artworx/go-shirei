@@ -83,7 +83,7 @@ func handleEvent(ev xgb.Event) bool {
 					return false
 				}
 				mainCloseRequested = true
-			} else {
+			} else if currentWindow.onCloseRequest == nil || !currentWindow.onCloseRequest() {
 				ClosePopupWindow(currentWindow.popupID)
 			}
 		}

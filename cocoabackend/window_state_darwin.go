@@ -21,6 +21,7 @@ type windowState struct {
 	popupNonactivating     bool
 	popupExactPosition     bool
 	popupTopLevel          bool
+	onCloseRequest         func() bool
 	onClose                func()
 	clock                  objc.ID
 	surfacePool            []ioSurface
