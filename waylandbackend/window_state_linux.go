@@ -81,6 +81,7 @@ type windowState struct {
 	gotPreedit, gotCommit                              bool
 	lastCursorX, lastCursorY, lastCursorW, lastCursorH int32
 	haveLastCursor                                     bool
+	pendingPrimary                                     string
 	pendingPaste                                       string
 	hasPendingPaste                                    bool
 }

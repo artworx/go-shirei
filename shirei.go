@@ -93,7 +93,7 @@ func RequestNextFrame() {
 
 func frameHasTransientInput() bool {
 	fi := ui.Host.FrameInput
-	return fi.AccessAction.Kind != 0 || fi.Mouse != 0 || fi.Key != 0 || fi.Text != "" ||
+	return fi.AccessAction.Kind != 0 || fi.Mouse != 0 || fi.Key != 0 || fi.Text != "" || fi.PrimaryText != "" ||
 		fi.Scroll != (Vec2{}) || fi.Motion != (Vec2{}) ||
 		fi.TouchesBeganCount > 0 || fi.TouchesEndedCount > 0
 }
@@ -200,6 +200,12 @@ func RequestTextCopy(text string) {
 	ui.Host.Copy = text
 }
 
+// RequestPrimaryCopy publishes selected text on desktops supporting PRIMARY.
+func RequestPrimaryCopy(text string) { ui.Host.PrimaryCopy = text }
+
+// RequestPrimaryPaste requests PRIMARY text in a later frame.
+func RequestPrimaryPaste() { ui.Host.PrimaryPaste = true }
+
 // RequestPaste requests the system clipboard's text, delivered as input on a
 // subsequent frame.
 func RequestPaste() {
@@ -225,9 +231,11 @@ type FrameOutputData struct {
 
 	Surfaces []Surface
 
-	Copy    string // things we want to put into the clipboard
-	Paste   bool   // to request a clipboard read!
-	OpenURL string // open in system browser / scheme handler after the frame
+	PrimaryCopy  string
+	PrimaryPaste bool
+	Copy         string // things we want to put into the clipboard
+	Paste        bool   // to request a clipboard read!
+	OpenURL      string // open in system browser / scheme handler after the frame
 
 	NextFrameRequested bool
 	FrameHasChanges    bool
@@ -331,12 +339,13 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 		if ui.Host.FrameInput.Mouse.Has(MouseClick) {
 			d := Vec2Sub(ui.Host.Input.MousePoint, ui.lastClickPoint)
 			near := d[0]*d[0]+d[1]*d[1] <= DoubleClickSlop*DoubleClickSlop
-			if near && ui.frameStart.Sub(ui.lastClickTime) <= DoubleClickInterval {
+			if near && ui.lastClickButton == ui.Host.Input.MouseButton && ui.frameStart.Sub(ui.lastClickTime) <= DoubleClickInterval {
 				ui.clickStreak++
 			} else {
 				ui.clickStreak = 1
 			}
 			ui.Host.FrameInput.ClickCount = ui.clickStreak
+			ui.lastClickButton = ui.Host.Input.MouseButton
 			ui.lastClickTime = ui.frameStart
 			ui.lastClickPoint = ui.Host.Input.MousePoint
 		}
@@ -549,6 +558,9 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 
 	ui.frameInProgress = false
 
+	ui.lastPrimaryCopy = ui.Host.PrimaryCopy
+	output.PrimaryCopy, ui.Host.PrimaryCopy = ui.Host.PrimaryCopy, ""
+	output.PrimaryPaste, ui.Host.PrimaryPaste = ui.Host.PrimaryPaste, false
 	output.Copy = ui.Host.Copy
 	output.Paste = ui.Host.Paste
 	output.OpenURL = ui.Host.OpenURL

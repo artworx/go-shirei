@@ -36,6 +36,7 @@ type windowState struct {
 	shmData                    []byte
 
 	ime                       imeState
+	pendingPrimary            string
 	pendingPaste, pendingText string
 	hasPendingPaste           bool
 }

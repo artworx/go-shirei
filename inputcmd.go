@@ -409,6 +409,9 @@ func formatAccessNode(n AccessNode) string {
 		fmt.Fprintf(&b, "caret_h: %s\n", fmtF32(ui.Host.CaretHeight))
 	}
 	if direct {
+		if c := ui.lastPrimaryCopy; c != "" {
+			fmt.Fprintf(&b, "primary_copy: %s\n", oneLine(c))
+		}
 		if c := lastFrameCopy(); c != "" {
 			fmt.Fprintf(&b, "copy: %s\n", oneLine(c))
 		}

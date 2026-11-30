@@ -8,6 +8,7 @@ import (
 
 	"github.com/cli/browser"
 	"github.com/jezek/xgb/xproto"
+	"go.hasen.dev/shirei"
 )
 
 // clipDebugf logs clipboard/selection activity when SHIREI_X11_DEBUG=1.
@@ -20,6 +21,8 @@ func clipDebugf(format string, args ...any) {
 // atomLabel gives a short readable name for the selection atoms we care about.
 func atomLabel(a xproto.Atom) string {
 	switch a {
+	case xproto.AtomPrimary:
+		return "PRIMARY"
 	case atomTargets:
 		return "TARGETS"
 	case atomUTF8:
@@ -56,7 +59,9 @@ var (
 	atomIncr      xproto.Atom // INCR (chunked transfer; we only detect it)
 	atomPasteProp xproto.Atom // property on our window the selection lands on
 
-	clipboardText string // text we currently offer as CLIPBOARD owner
+	atomPrimaryProp xproto.Atom
+	primaryText     string
+	clipboardText   string // text we currently offer as CLIPBOARD owner
 
 	lastEventTime xproto.Timestamp // most recent server timestamp, for selection ops
 )
@@ -68,6 +73,7 @@ func initClipboard() {
 	atomUTF8 = internAtom("UTF8_STRING")
 	atomTargets = internAtom("TARGETS")
 	atomIncr = internAtom("INCR")
+	atomPrimaryProp = internAtom("SHIREI_PRIMARY")
 	atomPasteProp = internAtom("SHIREI_SELECTION")
 }
 
@@ -97,6 +103,23 @@ func setClipboard(s string) {
 	}
 }
 
+func setPrimarySelection(text string) {
+	primaryText = text
+	xproto.SetSelectionOwner(X, mainWindow.win, xproto.AtomPrimary, lastEventTime)
+}
+func requestPrimaryPaste() {
+	xproto.ConvertSelection(X, currentWindow.win, xproto.AtomPrimary, atomUTF8, atomPrimaryProp, lastEventTime)
+}
+func selectionText(selection xproto.Atom) *string {
+	switch selection {
+	case atomClipboard:
+		return &clipboardText
+	case xproto.AtomPrimary:
+		return &primaryText
+	}
+	return nil
+}
+
 // requestPaste asks the current CLIPBOARD owner to convert its selection to UTF-8
 // onto our paste property. The reply arrives later as a SelectionNotify.
 func requestPaste() {
@@ -116,13 +139,18 @@ func handleSelectionRequest(e xproto.SelectionRequestEvent) {
 		Property:  0, // None = refused, unless we fill it in below
 	}
 
+	text := selectionText(e.Selection)
+	if text == nil {
+		xproto.SendEvent(X, false, e.Requestor, 0, string(reply.Bytes()))
+		return
+	}
 	prop := e.Property
 	if prop == 0 {
 		prop = e.Target // obsolete clients send Property=None; ICCCM says use Target
 	}
 
 	clipDebugf("SelectionRequest from=%#x target=%s prop=%d (have %d bytes)",
-		e.Requestor, atomLabel(e.Target), e.Property, len(clipboardText))
+		e.Requestor, atomLabel(e.Target), e.Property, len(*text))
 
 	switch e.Target {
 	case atomTargets:
@@ -137,7 +165,7 @@ func handleSelectionRequest(e xproto.SelectionRequestEvent) {
 		reply.Property = prop
 
 	case atomUTF8, xproto.AtomString:
-		data := []byte(clipboardText)
+		data := []byte(*text)
 		xproto.ChangeProperty(X, xproto.PropModeReplace, e.Requestor, prop,
 			e.Target, 8, uint32(len(data)), data)
 		reply.Property = prop
@@ -155,6 +183,9 @@ func handleSelectionNotify(e xproto.SelectionNotifyEvent) bool {
 		clipDebugf("SelectionNotify: property None (no owner / target refused)")
 		return false // no owner, or the owner refused the UTF8_STRING target
 	}
+	if !(e.Selection == atomClipboard && e.Property == atomPasteProp || e.Selection == xproto.AtomPrimary && e.Property == atomPrimaryProp) {
+		return false
+	}
 	// Delete=true clears the property after reading, per ICCCM. LongLength is in
 	// 4-byte units; 1<<22 covers up to 16 MiB, far beyond any real text paste.
 	r, err := xproto.GetProperty(X, true, currentWindow.win, e.Property,
@@ -167,6 +198,10 @@ func handleSelectionNotify(e xproto.SelectionNotifyEvent) bool {
 		return false // chunked transfer (huge selection) — unsupported for now
 	}
 	clipDebugf("SelectionNotify: read %d bytes (type=%s)", len(r.Value), atomLabel(r.Type))
+	if e.Selection == xproto.AtomPrimary {
+		currentWindow.pendingPrimary = string(r.Value)
+		return true
+	}
 	currentWindow.pendingPaste = string(r.Value)
 	currentWindow.hasPendingPaste = true
 	return true
@@ -177,6 +212,8 @@ func handleSelectionNotify(e xproto.SelectionNotifyEvent) bool {
 // injectPendingPaste folds a clipboard read into the pending committed-text
 // buffer so flushPendingText delivers paste and IME/typed text together.
 func injectPendingPaste() {
+	shirei.GetFrameInput().PrimaryText = currentWindow.pendingPrimary
+	currentWindow.pendingPrimary = ""
 	if currentWindow.hasPendingPaste {
 		appendPendingText(currentWindow.pendingPaste)
 		currentWindow.pendingPaste = ""

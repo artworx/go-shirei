@@ -5,9 +5,12 @@ package waylandbackend
 import (
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/cli/browser"
+	"go.hasen.dev/shirei"
+	"go.hasen.dev/shirei/internal/wayland/primaryselection"
 	"go.hasen.dev/shirei/internal/wayland/wl"
 	"go.hasen.dev/shirei/internal/wayland/wlclient"
 )
@@ -45,7 +48,8 @@ var (
 )
 
 // clipMimes are the representations we offer, UTF-8 text first.
-var clipMimes = []string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"}
+var utf8Mimes = []string{"text/plain;charset=utf-8", "UTF8_STRING", "text/plain"}
+var clipMimes = append(utf8Mimes, "STRING", "TEXT")
 
 func bindDataDeviceManager(name, version uint32) {
 	dataDevMgr = wlclient.RegistryBindDataDeviceManagerInterface(registry, name, version)
@@ -148,18 +152,27 @@ func requestPaste() {
 	if currentOffer == nil {
 		return
 	}
+	if text, ok := readSelection(currentOffer.Receive, clipMimes[0]); ok {
+		stashPaste(text)
+	}
+}
+
+func readSelection(receive func(string, uintptr) error, mime string) (string, bool) {
 	r, w, err := os.Pipe()
 	if err != nil {
-		return
+		return "", false
 	}
-	currentOffer.Receive(clipMimes[0], w.Fd()) // request UTF-8 text (sent immediately)
-	w.Close()                                  // keep only the read end; the owner writes
+	defer r.Close()
+	err = receive(mime, w.Fd()) // request UTF-8 text (sent immediately)
+	w.Close()                   // keep only the read end; the owner writes
 	// Synchronous read is safe: the owner is a separate process dispatching on its
 	// own. The deadline guards against an owner that never writes.
+	if err != nil {
+		return "", false
+	}
 	r.SetReadDeadline(time.Now().Add(time.Second))
-	data, _ := io.ReadAll(r)
-	r.Close()
-	stashPaste(string(data))
+	data, err := io.ReadAll(r)
+	return string(data), err == nil
 }
 
 func stashPaste(s string) {
@@ -172,9 +185,105 @@ func stashPaste(s string) {
 // buffer so flushPendingText delivers paste and IME/typed text together
 // without either assigning over the other.
 func injectPendingPaste() {
+	shirei.GetFrameInput().PrimaryText = currentWindow.pendingPrimary
+	currentWindow.pendingPrimary = ""
 	if currentWindow.hasPendingPaste {
 		appendPendingText(currentWindow.pendingPaste)
 		currentWindow.pendingPaste = ""
 		currentWindow.hasPendingPaste = false
 	}
+}
+
+var (
+	primaryManager      *primaryselection.Manager
+	primaryDevice       *primaryselection.Device
+	primarySource       *primaryselection.Source
+	primaryText         string
+	currentPrimaryOffer *primaryselection.Offer
+)
+
+func ensurePrimarySelectionDevice() {
+	if primaryManager == nil || seat == nil || primaryDevice != nil {
+		return
+	}
+	device, err := primaryManager.GetDevice(seat)
+	if err != nil {
+		return
+	}
+	primaryDevice = device
+	device.OnSelection = func(offer *primaryselection.Offer) {
+		if currentPrimaryOffer != nil && currentPrimaryOffer != offer {
+			currentPrimaryOffer.Destroy()
+		}
+		currentPrimaryOffer = offer
+	}
+}
+
+func setPrimarySelection(text string) {
+	if primaryDevice == nil {
+		return
+	}
+	src, err := primaryManager.CreateSource()
+	if err != nil {
+		return
+	}
+	src.OnSend = func(_ string, fd uintptr) {
+		file := os.NewFile(fd, "wl-primary")
+		go func() {
+			defer file.Close()
+			file.WriteString(text)
+		}()
+	}
+	src.OnCancelled = func() {
+		if primarySource == src {
+			primarySource = nil
+			primaryText = ""
+			src.Destroy()
+		}
+	}
+	for _, mime := range utf8Mimes {
+		if err := src.Offer(mime); err != nil {
+			src.Destroy()
+			return
+		}
+	}
+	if err := primaryDevice.SetSelection(src, lastSerial); err != nil {
+		src.Destroy()
+		return
+	}
+	if primarySource != nil {
+		primarySource.Destroy()
+	}
+	primarySource, primaryText = src, text
+}
+
+func requestPrimaryPaste() {
+	text := primaryText
+	if primarySource == nil {
+		if currentPrimaryOffer == nil {
+			return
+		}
+		mime := ""
+		for _, candidate := range utf8Mimes {
+			for _, offered := range currentPrimaryOffer.Mimes {
+				if strings.EqualFold(offered, candidate) {
+					mime = offered
+					break
+				}
+			}
+			if mime != "" {
+				break
+			}
+		}
+		if mime == "" {
+			return
+		}
+		var ok bool
+		text, ok = readSelection(currentPrimaryOffer.Receive, mime)
+		if !ok {
+			return
+		}
+	}
+	currentWindow.pendingPrimary = text
+	currentWindow.dirty = true
 }

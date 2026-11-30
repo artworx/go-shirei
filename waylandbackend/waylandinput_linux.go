@@ -39,6 +39,7 @@ func (*handler) HandleSeatCapabilities(ev wl.SeatCapabilitiesEvent) {
 		ensureKeyboard()
 	}
 	ensureRelativePointer()
+	ensurePrimarySelectionDevice()
 	ensureDataDevice() // clipboard needs the seat
 	ensureTextInput()  // IME needs the seat
 }

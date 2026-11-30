@@ -10,6 +10,7 @@ import (
 	"time"
 
 	wos "go.hasen.dev/shirei/internal/wayland/os"
+	"go.hasen.dev/shirei/internal/wayland/primaryselection"
 	"go.hasen.dev/shirei/internal/wayland/wl"
 	"go.hasen.dev/shirei/internal/wayland/wlclient"
 	zxdg "go.hasen.dev/shirei/internal/wayland/xdg"
@@ -255,6 +256,9 @@ func (*handler) HandleRegistryGlobal(ev wl.RegistryGlobalEvent) {
 		bindToplevelIconManager(ev.Name, 1) // hand the compositor a real icon image
 	case "zwp_relative_pointer_manager_v1":
 		bindRelativePointerManager(ev.Name)
+	case primaryselection.Interface:
+		primaryManager, _ = primaryselection.Bind(registry, ev.Name)
+		ensurePrimarySelectionDevice()
 	case "wl_data_device_manager":
 		v := ev.Version
 		if v > 3 {
@@ -635,6 +639,12 @@ func drawFrame() {
 
 	if out.Copy != "" {
 		setClipboard(out.Copy)
+	}
+	if out.PrimaryCopy != "" {
+		setPrimarySelection(out.PrimaryCopy)
+	}
+	if out.PrimaryPaste {
+		requestPrimaryPaste()
 	}
 	if out.Paste {
 		requestPaste()

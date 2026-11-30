@@ -71,7 +71,8 @@ type UI struct {
 	// lastCopy is the clipboard-copy request harvested from the most recently
 	// completed RunFrameFn (Host.Copy is cleared at harvest). Read by the
 	// input-command access dump (lastFrameCopy), under the frame lock.
-	lastCopy string
+	lastCopy        string
+	lastPrimaryCopy string
 
 	// FrameTimings is filled by RunFrameFn (produce) and the backend (paint).
 	FrameTimings FrameTimings
@@ -86,6 +87,7 @@ type UI struct {
 	// goldens this way.
 	pinnedTimeDelta    bool
 	stabilizeRequested bool
+	lastClickButton    MouseButton
 	lastClickTime      time.Time
 	lastClickPoint     Vec2
 	clickStreak        int

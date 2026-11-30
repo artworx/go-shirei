@@ -1317,7 +1317,27 @@ func ProcessTextInput(buf *string, cfg TextInputConfig) TextInputState {
 
 	var cmds []_EditCommand
 	var dragging bool
-	if IsClicked() {
+	// A late transfer belongs only to the field that requested it.
+	pendingPrimary := Use[*string]("ti-primary-paste")
+	primaryText := ""
+	if st.HasFocus && *pendingPrimary == buf && !GetFrameInput().Mouse.Has(MouseClick) {
+		primaryText = GetFrameInput().PrimaryText
+	}
+	if !st.HasFocus || primaryText != "" || GetFrameInput().Mouse.Has(MouseClick) || GetFrameInput().Key != KeyCodeNone || GetFrameInput().Text != "" {
+		*pendingPrimary = nil
+	}
+	middleClick := IsClicked() && GetInputState().MouseButton == MouseTertiary
+	if middleClick {
+		pos := tl.DisplayToDoc(tl.IndexAt(contentRect, GetInputState().MousePoint, *scroll))
+		activeInput.cursor, activeInput.anchor = pos, pos
+		activeInput.motionArrivalSide = caretMotionNone
+		activeInput.revealCaret = true
+		hist.BreakRun()
+
+		tl = rebuildLayout()
+		*pendingPrimary = buf
+		RequestPrimaryPaste()
+	} else if IsClicked() && GetInputState().MouseButton == MousePrimary {
 		pos := tl.DisplayToDoc(tl.IndexAt(contentRect, GetInputState().MousePoint, *scroll))
 		switch {
 		case GetFrameInput().ClickCount >= 3:
@@ -1329,7 +1349,7 @@ func ProcessTextInput(buf *string, cfg TextInputConfig) TextInputState {
 		}
 		activeInput.clickStreak = GetFrameInput().ClickCount
 		activeInput.motionArrivalSide = caretMotionNone
-	} else if IsActive() && activeInput.clickStreak <= 1 {
+	} else if IsActive() && GetInputState().MouseButton == MousePrimary && activeInput.clickStreak <= 1 {
 		dragging = true
 		pos := tl.DisplayToDoc(tl.IndexAt(contentRect, GetInputState().MousePoint, *scroll))
 		cmds = append(cmds, _EditCommand{Op: _EditMoveTo, Pos: pos, Extend: true})
@@ -1337,6 +1357,9 @@ func ProcessTextInput(buf *string, cfg TextInputConfig) TextInputState {
 	}
 
 	if st.HasFocus {
+		if text := sanitizeEditText(primaryText, cfg.MaxLines != 1); text != "" {
+			cmds = append(cmds, _EditCommand{Op: _EditInsert, Text: text})
+		}
 		WantKeyboard()
 
 		if GetFrameInput().Key != KeyCodeNone || GetFrameInput().Text != "" {
@@ -1468,6 +1491,22 @@ func ProcessTextInput(buf *string, cfg TextInputConfig) TextInputState {
 			tl = rebuildLayout()
 		}
 		*lastBuf = *buf
+	}
+
+	// Remember the published range so idle frames do not reclaim PRIMARY.
+	published := Use[struct {
+		buffer   string
+		from, to int
+	}]("ti-primary")
+	from, to := min(activeInput.anchor, activeInput.cursor), max(activeInput.anchor, activeInput.cursor)
+	if !st.HasFocus || cfg.Masked || from == to || dragging {
+		published.buffer = ""
+	} else if published.from != from || published.to != to || published.buffer != *buf {
+		runes := []rune(*buf)
+		if from >= 0 && to <= len(runes) {
+			RequestPrimaryCopy(string(runes[from:to]))
+			published.buffer, published.from, published.to = *buf, from, to
+		}
 	}
 
 	st.Cursor = activeInput.cursor

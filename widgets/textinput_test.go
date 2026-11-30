@@ -1944,3 +1944,32 @@ func TestTextInputRubyWordSelection(t *testing.T) {
 		t.Fatalf("word selection deletion leaves markers: %q", h.buf)
 	}
 }
+
+func TestTextInputPrimarySelection(t *testing.T) {
+	for _, masked := range []bool{false, true} {
+		attrs := DefaultTextInputAttrs()
+		attrs.Masked = masked
+		h := newInputHarness(t, "alpha beta", func(buf *string) { TextInputExt(buf, attrs) })
+		GetInputState().Modifiers = editPrimaryMod()
+		GetFrameInput().Key = KeyA
+		h.frame()
+		want := h.buf
+		if masked {
+			want = ""
+		}
+		if h.out.PrimaryCopy != want || h.out.Copy != "" {
+			t.Fatalf("masked=%v copy=%q primary=%q", masked, h.out.Copy, h.out.PrimaryCopy)
+		}
+		GetInputState().Modifiers = 0
+		GetInputState().MousePoint = h.pointAt(2)
+		GetInputState().MouseButton = MouseTertiary
+		GetFrameInput().Mouse = MouseClick
+		h.frame()
+		if !h.out.PrimaryPaste || h.out.Paste || activeTextInput().cursor != activeTextInput().anchor {
+			t.Fatal("middle click did not place caret and request PRIMARY")
+		}
+		GetFrameInput().Mouse = MouseRelease
+		h.frame()
+		GetInputState().MouseButton = MousePrimary
+	}
+}

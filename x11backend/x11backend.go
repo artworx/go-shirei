@@ -304,6 +304,12 @@ func frame() {
 	if out.Copy != "" {
 		setClipboard(out.Copy)
 	}
+	if out.PrimaryCopy != "" {
+		setPrimarySelection(out.PrimaryCopy)
+	}
+	if out.PrimaryPaste {
+		requestPrimaryPaste()
+	}
 	if out.Paste {
 		requestPaste() // async: the result arrives as a SelectionNotify, next frame
 	}

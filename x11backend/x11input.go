@@ -176,7 +176,9 @@ func handleEvent(ev xgb.Event) bool {
 	case xproto.SelectionClearEvent:
 		// We lost CLIPBOARD ownership (another app copied); drop our stale text.
 		lastEventTime = e.Time
-		clipboardText = ""
+		if text := selectionText(e.Selection); text != nil {
+			*text = ""
+		}
 		return false
 	}
 	return false

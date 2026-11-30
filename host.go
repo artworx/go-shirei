@@ -57,7 +57,8 @@ type FrameInputData struct {
 
 	Key KeyCode
 
-	Text string // text inputted this frame (could come from IME completion)
+	PrimaryText string // PRIMARY paste delivered independently of typed input
+	Text        string // text inputted this frame (could come from IME completion)
 
 	// Touch edges this frame (ids only). Counts are the number of valid
 	// leading entries; remaining slots are unspecified.
@@ -166,9 +167,11 @@ type Host struct {
 	WantsKeyboard  bool
 
 	// Clipboard / open-URL requests (core → backend via FrameOutputData)
-	Copy    string
-	Paste   bool
-	OpenURL string // non-empty: open this URL after the frame (last write wins)
+	PrimaryCopy  string
+	PrimaryPaste bool
+	Copy         string
+	Paste        bool
+	OpenURL      string // non-empty: open this URL after the frame (last write wins)
 
 	// NextFrame is set when the UI wants another frame without input
 	// (animations, settle). A pass that saw pointer/key/text/wheel/touch

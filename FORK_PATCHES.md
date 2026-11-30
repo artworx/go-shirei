@@ -607,3 +607,11 @@ operations run on the UI thread, with activation subject to desktop policy.
 Run `go test ./...` here and `go test -race . -run 'TestSecondary|TestWindowTransfer'`
 in the sibling desktop checkout to exercise the native hook and application
 lifecycle.
+
+## Linux primary selection
+
+X11 and Wayland publish settled text selections independently of explicit clipboard
+commands. The Wayland backend uses the optional primary selection v1 protocol.
+PRIMARY paste has its own transient frame input so modal editors can distinguish
+it from commands and IME commits. Run the backend tests on Linux. Set
+`SHIREI_TEST_X_DISPLAY` to a disposable X server to exercise selection ownership.
