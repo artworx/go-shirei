@@ -261,9 +261,13 @@ func testBackgroundImageLoad(t *testing.T, large bool) {
 	released = true
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		ready := false
-		WithFrameLock(func() { ready = len(data.Pix) > 0 && data.Generation > 0 })
-		if ready {
+		FlushPosted()
+		var current *ImageData
+		WithFrameLock(func() { current = LoadImage(path) })
+		if len(current.Pix) > 0 && current.Generation > 0 {
+			if current == data || len(data.Pix) > 0 || data.Generation != 0 {
+				t.Fatal("background decode mutated its published placeholder")
+			}
 			return
 		}
 		time.Sleep(time.Millisecond)

@@ -19,6 +19,21 @@ func TestUseOpaqueImageCarriesRendererPromise(t *testing.T) {
 	}
 }
 
+func TestUseOpaqueImageUpgradesPromiseWithoutMutatingPublishedImage(t *testing.T) {
+	key := t.Name()
+	pixels := fillRGBA(0xff)
+	id := UseImage(key, pixels)
+	defer freeImage(id)
+	previous := LookupImage(id)
+	if got := UseOpaqueImage(key, pixels); got != id {
+		t.Fatalf("opaque image ID = %v, want %v", got, id)
+	}
+	current := LookupImage(id)
+	if previous.Opaque || !current.Opaque || current.Generation != previous.Generation {
+		t.Fatal("expected the opaque promise to be published without changing the prior image or pixel generation")
+	}
+}
+
 func TestBlitOpaqueMatchesPremultipliedPathThroughRoundedClip(t *testing.T) {
 	const width, height = 6, 3
 	source := image.NewRGBA(image.Rect(0, 0, width, height))

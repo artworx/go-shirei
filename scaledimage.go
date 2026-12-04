@@ -159,7 +159,10 @@ func sourceImageOpaque(id ImageId, src *image.RGBA, base uintptr) bool {
 		return op.opaque
 	}
 	data := LookupImage(id)
-	opaque := data != nil && data.Opaque && rgbaSameBacking(&data.RGBA, src) || rgbaOpaque(src)
+	opaque := data != nil && data.Opaque && rgbaSameBacking(&data.RGBA, src)
+	if !opaque {
+		opaque = rgbaOpaque(src)
+	}
 	res.imageOpacityById[id] = imageOpacity{
 		srcBase: base,
 		srcLen:  len(src.Pix),

@@ -14,6 +14,9 @@ func TestDragScreenAndContentCoordinates(t *testing.T) {
 	if x, y := rootPixels(shirei.Vec2{-600, 40}); x != 720 || y != 480 {
 		t.Fatal(x, y)
 	}
+	if p := screenLogicalPoint(720, 480); p != (shirei.Vec2{-600, 40}) {
+		t.Fatalf("screen logical point = %v", p)
+	}
 	w := &windowState{curW: 320, curH: 200, windowScale: 2, popupID: 4}
 	if id, p, ok := x11ContentPoint(w, 100, 80); id != 4 || p != (shirei.Vec2{50, 40}) || !ok {
 		t.Fatal(id, p, ok)

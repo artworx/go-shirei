@@ -4,7 +4,6 @@ package cocoabackend
 
 import (
 	"fmt"
-	"go.hasen.dev/shirei"
 	"os"
 	"structs"
 	"sync"
