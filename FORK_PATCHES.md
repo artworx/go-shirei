@@ -1,3 +1,80 @@
+# Daymark fork: v0.10.0 patch audit
+
+Status: Verification record for the December 4, 2026 rebase. Inspect Git for
+current branch and publication state.
+
+Upstream `master` and tag `v0.10.0` both point to `1a03e95`. The previous
+fork tip is `8edb80b`, based on `4fa3f37` (v0.9.0). The rebased stack is
+on `upgrade/shirei-v0.10.0`; at verification time local and published
+`master` still point to `8edb80b`. Daymark's local builds use the upgrade
+through their existing sibling replacement. Release CI uses published
+fork `master`.
+
+## Patch decisions
+
+Compared the 30 fork commits with the upstream delta and reviewed the replay
+with `git range-diff v0.9.0..8edb80b v0.10.0..HEAD`. Every functional
+commit still contributes fork behavior.
+
+| Area | Replay decision |
+| --- | --- |
+| Text shaping, font matching, bidi, viewport layout, selection, zoom | Retain the fork implementations and coverage. The v0.10.0 text pipeline has no replacements for these patches. |
+| Image loading and software blits | Retain header-only sizing and background reads and decoding for interactive images, synchronous headless rendering, caller-known opacity, and rounded-clip row copies. Use upstream's `Post` completion, immutable image registry, and opacity scan. An opacity upgrade publishes a new registry entry with the same pixel generation. |
+| Peer windows and pointer hit testing | Retain document-window ownership, native close interception, active focus, title changes, and frontmost content hit testing. Upstream's drive window handles and position reporting coexist with them. On X11, use the same primary-display coordinates for drive positions and pointer placement. |
+| Quit, focus reveal, and Cocoa input | Preserve Daymark's deferred-quit handler, oversized-target scroll policy, and ordered Cocoa mouse and shortcut delivery. Upstream v0.9.1 releases the main frame lock before exit cleanup on Cocoa and Wayland. Daymark still needs to defer the quit request while saving. |
+| Linux PRIMARY | Retain Wayland and X11 selection publication and an independent transient PRIMARY paste event. Upstream still lacks these paths. |
+
+## Verification
+
+Apple M4 Pro, macOS/arm64, Go 1.27.3. Tested pristine v0.10.0 and the previous
+fork in separate checkouts. All changed Go files are formatted.
+
+- Framework `go test -count=1 -skip '^TestSnapshot' ./...` passes. The full
+  run has the same 15 image mismatches as the prior fork and pristine upstream.
+  The 15 actual PNGs from the previous fork and the rebase are byte-identical.
+- Tested all 24 nested modules via upstream's `go.work`. The failed snapshot
+  cases and Haystack's `TestDriveGroupedSearch` reproduce on pristine upstream.
+  With only the nearest-face lookup disabled through a temporary source
+  overlay, all 137 comparable actual PNGs match upstream byte for byte.
+  Expected snapshots were kept.
+- Focused framework race tests passed for image loading and the opacity
+  promise, shaping and fonts, focus and zoom, and Cocoa input and lifecycle.
+  Linux/arm64 X11 and Wayland backend test binaries passed in a container,
+  including the X11 PRIMARY round trip and both image transports under Xvfb.
+- Daymark's full Go suite, Markdown editor/viewer and targeted desktop race
+  checks, and Android bridge race tests passed. Desktop Linux/amd64,
+  macOS/arm64 and Windows/amd64 builds passed.
+- Inspected Daymark's Markdown split, tab drag to split, and task editor
+  captures in light and dark. All six matched the previous fork byte for byte.
+- The native Cocoa popup harness stopped at its process-local AppKit tab
+  preference assertion on both the rebase and pristine upstream. With only
+  that assertion bypassed through a temporary test overlay, real-window
+  lifecycle, input, and closing the main window from a popup callback passed.
+  Manual Daymark drag and IME, live Wayland compositor behavior, and native
+  Windows interaction were not exercised.
+
+### Performance
+
+Used identical Daymark sources and awaited the system font scan on both
+revisions. Compared four runs in before/after/after/before order, 20 iterations
+per scenario. Median headless frame times in milliseconds follow.
+
+| Scenario | Previous fork | v0.10.0 fork |
+| --- | ---: | ---: |
+| Large editor steady | 6.77 | 6.74 |
+| Large editor scroll | 6.25 | 6.47 |
+| Large editor overwrite | 17.69 | 17.53 |
+| Large editor insertion | 178.12 | 177.06 |
+| Large viewer steady / scroll | 0.30 / 0.55 | 0.31 / 0.56 |
+| Large fence steady / scroll | 1.87 / 1.34 | 1.90 / 1.38 |
+| Expanded diagram general paint / opaque copy | 6.41 / 5.90 | 5.64 / 5.20 |
+
+Safe overwrites still shape one segment per edit. Small frame-time differences
+are within the variation of these runs. Use the editor and viewer benchmark
+commands in the v0.9.0 audit below to reproduce.
+
+---
+
 # Daymark fork: v0.9.0 patch audit
 
 Status: Verification record for the November 13, 2026 upgrade. Inspect Git for
