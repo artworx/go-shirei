@@ -822,6 +822,9 @@ func CtrlTextInput(buf *string) {
 // TextInputAttrs configures TextInputExt default chrome + editing. For custom
 // field chrome use ProcessTextInput + DrawTextInputPlain with TextInputConfig.
 type TextInputAttrs struct {
+	// FontFamilies lists the preferred fonts; empty uses the default fonts.
+	FontFamilies []string
+
 	FontSize float32 // text size; also drives default padding and row height
 	Padding  Vec4    // inner padding around the text
 	MinWidth float32 // minimum box width; 0 uses a default (about 10em)
@@ -877,6 +880,10 @@ type TextInputAttrs struct {
 // container's look. Padding on the field container must match cfg.Padding
 // (v1 contract: field padding = text geometry padding).
 type TextInputConfig struct {
+	// FontFamilies lists the preferred fonts; empty uses the default fonts.
+	// Containers' text styles do not reach the field.
+	FontFamilies []string
+
 	FontSize   float32
 	Padding    Vec4
 	MinWidth   float32
@@ -912,6 +919,7 @@ type TextInputConfig struct {
 // TextInputConfigFromAttrs maps default attrs to a config (drops Accent).
 func TextInputConfigFromAttrs(attrs TextInputAttrs) TextInputConfig {
 	return TextInputConfig{
+		FontFamilies:      attrs.FontFamilies,
 		FontSize:          attrs.FontSize,
 		Padding:           attrs.Padding,
 		MinWidth:          attrs.MinWidth,
@@ -925,6 +933,14 @@ func TextInputConfigFromAttrs(attrs TextInputAttrs) TextInputConfig {
 		NoUpDownLineEdges: attrs.NoUpDownLineEdges,
 		Placeholder:       attrs.Placeholder,
 	}
+}
+
+func (c TextInputConfig) textStyle() TextStyleAttrs {
+	style := DefaultTextStyle()
+	if len(c.FontFamilies) > 0 {
+		Fonts(c.FontFamilies...)(&style)
+	}
+	return style
 }
 
 func (c TextInputConfig) withDefaults() TextInputConfig {
@@ -1129,7 +1145,7 @@ func TextInputStyled(buf *string, attrs TextInputAttrs, style TextInputStyle, fo
 		displayText = cfg.Placeholder
 	}
 	if (!cfg.Masked || *buf == "") && strings.ContainsRune(displayText, RubyAnchor) {
-		textStyle := DefaultTextStyle()
+		textStyle := cfg.textStyle()
 		textStyle.FontSize = cfg.FontSize
 		lineHeight += ShapeText(displayText, textStyle).RubyHeight()
 	}
@@ -1236,7 +1252,7 @@ func ProcessTextInput(buf *string, cfg TextInputConfig) TextInputState {
 		shapeMaxW = st.availW
 	}
 
-	st.textAttrs = DefaultTextStyle()
+	st.textAttrs = cfg.textStyle()
 	st.textAttrs.FontSize = cfg.FontSize
 	st.textAttrs.TextColor = cfg.TextColor
 
@@ -1562,7 +1578,7 @@ func DrawTextInputContent(st TextInputState, cfg TextInputConfig) {
 	lineHeight := st.lineHeight
 	inputTextAttrs := st.textAttrs
 	if inputTextAttrs.FontSize == 0 {
-		inputTextAttrs = DefaultTextStyle()
+		inputTextAttrs = cfg.textStyle()
 		inputTextAttrs.FontSize = cfg.FontSize
 		inputTextAttrs.TextColor = cfg.TextColor
 	}

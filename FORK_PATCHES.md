@@ -1,3 +1,17 @@
+# Daymark fork: font weights and input fonts
+
+Status: December 22, 2026 addition on top of the v0.10.0 rebase below.
+
+- `UseFontInstances` registers fixed axis settings of a variable font as
+  ordinary faces. A variable file otherwise provides only its default weight,
+  so macOS's San Francisco had no medium, semibold or bold. Registration is
+  opt-in under a family name the caller chooses; existing lookups are unchanged.
+- `TextInputAttrs.FontFamilies` and `TextInputConfig.FontFamilies` choose a
+  field's fonts. Empty keeps the default fonts.
+
+Verify with `go test -run TestFontInstances .`. The seven `widgets` snapshot
+mismatches on this host are the same with and without the change.
+
 # Daymark fork: v0.10.0 patch audit
 
 Status: Verification record for the December 4, 2026 rebase. Inspect Git for

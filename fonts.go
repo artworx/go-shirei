@@ -169,7 +169,7 @@ func GetParsedFont(f FontId) *Font {
 		return p
 	}
 	fpath := face.Filepath
-	index := face.index
+	index, variations := face.index, face.variations
 	family := face.Family
 	faceRegistryMu.RUnlock()
 
@@ -187,7 +187,7 @@ func GetParsedFont(f FontId) *Font {
 			perr = fmt.Errorf("no filepath")
 			return
 		}
-		ttf, perr = parseFaceFile(fpath, index)
+		ttf, perr = parseFaceFile(fpath, index, variations...)
 		if perr != nil {
 			fmt.Printf("Font file for %s not parsed: %s: %v\n", family, fpath, perr)
 		}
@@ -213,8 +213,9 @@ func GetParsedFont(f FontId) *Font {
 	return res.faces[f].parsed
 }
 
-// parseFaceFile loads one face from a font file (index within a .ttc/.otc).
-func parseFaceFile(fpath string, index int) (*Font, error) {
+// parseFaceFile loads one face from a font file (index within a .ttc/.otc), at
+// the given variable-font axis values if any.
+func parseFaceFile(fpath string, index int, variations ...font.Variation) (*Font, error) {
 	osFile, err := os.Open(fpath)
 	if err != nil {
 		return nil, err
@@ -234,7 +235,9 @@ func parseFaceFile(fpath string, index int) (*Font, error) {
 	if err != nil {
 		return nil, err
 	}
-	return font.NewFace(ft), nil
+	face := font.NewFace(ft)
+	face.SetVariations(variations)
+	return face, nil
 }
 
 func applyParsedFaceLocked(fid FontId, ttf *Font) {
@@ -345,13 +348,14 @@ func unloadFileBackedParsedFonts() int {
 func PrewarmFont(id FontId) {
 	var fpath string
 	var index int
+	var variations []font.Variation
 	var need bool
 	faceRegistryMu.RLock()
 	if id > 0 && int(id) < len(res.faces) {
 		f := res.faces[id]
 		need = f.parsed == nil && f.parseError == nil
 		fpath = f.Filepath
-		index = f.index
+		index, variations = f.index, f.variations
 	}
 	faceRegistryMu.RUnlock()
 	if !need {
@@ -364,7 +368,7 @@ func PrewarmFont(id FontId) {
 				e = fmt.Errorf("panic parsing %s: %v", fpath, r)
 			}
 		}()
-		return parseFaceFile(fpath, index)
+		return parseFaceFile(fpath, index, variations...)
 	}()
 	faceRegistryMu.Lock()
 	if id > 0 && int(id) < len(res.faces) {
@@ -632,10 +636,10 @@ func parseFaceUnpublished(fid FontId) *Font {
 		faceRegistryMu.RUnlock()
 		return nil
 	}
-	fpath, index := face.Filepath, face.index
+	fpath, index, variations := face.Filepath, face.index, face.variations
 	faceRegistryMu.RUnlock()
 
-	ttf, err := parseFaceFile(fpath, index)
+	ttf, err := parseFaceFile(fpath, index, variations...)
 	if err != nil || ttf == nil {
 		return nil
 	}
@@ -818,6 +822,8 @@ type FontFace struct {
 
 	Filepath string
 	index    int // indiex within the file
+	// variations are the axis values of a UseFontInstances face.
+	variations []font.Variation
 
 	parseError error
 
@@ -999,6 +1005,53 @@ func UseFontFiles(fpaths ...string) {
 // UseFontFile registers one font file. Equivalent to UseFontFiles(fpath).
 func UseFontFile(fpath string) {
 	UseFontFiles(fpath)
+}
+
+// FontInstance is one fixed setting of a variable font's axes, registered as an
+// ordinary face of Family. Axes maps four-letter axis tags to design values,
+// such as "wght": 600; axes left out keep the font's defaults.
+type FontInstance struct {
+	Family string
+	Aspect FontAspect
+	Axes   map[string]float32
+}
+
+// UseFontInstances registers instances of the variable font at fpath. A plain
+// UseFontFile registers only a variable font's default weight, so heavier text
+// in that family would otherwise be drawn at the regular weight. Pick a Family
+// of its own to leave the file's default face as it is. It reports false when
+// the file is missing or is not a variable font.
+func UseFontInstances(fpath string, instances ...FontInstance) bool {
+	file, err := os.Open(fpath)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	loader, err := opentype.NewLoader(file)
+	if err != nil || !loader.HasTable(opentype.MustNewTag("fvar")) {
+		return false
+	}
+	colorOnly := loaderColorPaintOnly(loader)
+
+	faceRegistryMu.Lock()
+	defer faceRegistryMu.Unlock()
+	for _, instance := range instances {
+		key := FaceLookupKey{Family: strings.ToLower(instance.Family), Aspect: instance.Aspect}
+		key.Aspect.SetDefaults()
+		if res.faceMap[key] != 0 {
+			continue
+		}
+		face := _nextFaceLocked()
+		face.Filepath = fpath
+		face.FaceLookupKey = FaceLookupKey{Family: instance.Family, Aspect: key.Aspect}
+		face.colorPaintOnly = colorOnly
+		for tag, value := range instance.Axes {
+			face.variations = append(face.variations, font.Variation{Tag: opentype.MustNewTag(tag), Value: value})
+		}
+		_mapFaceLocked(face.FaceLookupKey, face.FontId)
+		res.fontLookupEpoch++
+	}
+	return true
 }
 
 var extensions = []string{".ttf", ".otf", ".ttc", ".otc"}
