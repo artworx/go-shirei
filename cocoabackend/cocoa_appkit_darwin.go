@@ -290,6 +290,7 @@ func registerClasses() error {
 			{Cmd: sel("rightMouseDown:"), Fn: viewRightMouseDown},
 			{Cmd: sel("rightMouseUp:"), Fn: viewRightMouseUp},
 			{Cmd: sel("scrollWheel:"), Fn: viewScrollWheel},
+			{Cmd: sel("magnifyWithEvent:"), Fn: viewMagnify},
 			{Cmd: sel("flagsChanged:"), Fn: viewFlagsChanged},
 			{Cmd: sel("performKeyEquivalent:"), Fn: viewPerformKeyEquivalent},
 			{Cmd: sel("keyDown:"), Fn: viewKeyDown},
@@ -533,6 +534,17 @@ func viewScrollWheel(self objc.ID, _ objc.SEL, e objc.ID) {
 		dy *= 10
 	}
 	onScroll(-dx, -dy)
+	noteInput()
+}
+
+func viewMagnify(self objc.ID, _ objc.SEL, e objc.ID) {
+	leave := enterView(self)
+	if leave == nil {
+		return
+	}
+	defer leave()
+
+	onMagnify(objc.Send[float64](e, sel("magnification")))
 	noteInput()
 }
 

@@ -47,6 +47,10 @@ type FrameInputData struct {
 	Motion       Vec2 // mouse movement
 	Scroll       Vec2
 
+	// Magnify is how much a trackpad pinch grew this frame: .1 asks for 10%
+	// larger, -.1 for 10% smaller. Only the macOS backend reports it.
+	Magnify float32
+
 	// ClickCount is the click-streak position of this frame's click:
 	// 1 for a single click, 2 for the second click of a double-click, and
 	// so on (macOS style). Computed by core at frame start from click

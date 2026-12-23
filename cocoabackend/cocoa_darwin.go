@@ -454,6 +454,10 @@ func onScroll(dx, dy float64) {
 		shirei.Vec2{float32(dx), float32(dy)})
 }
 
+func onMagnify(amount float64) {
+	shirei.GetFrameInput().Magnify += float32(amount)
+}
+
 func onWindowFocus(focused bool) {
 	shirei.GetHost().WindowFocused = focused
 	shirei.RequestNextFrame()

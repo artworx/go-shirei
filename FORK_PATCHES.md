@@ -706,3 +706,11 @@ commands. The Wayland backend uses the optional primary selection v1 protocol.
 PRIMARY paste has its own transient frame input so modal editors can distinguish
 it from commands and IME commits. Run the backend tests on Linux. Set
 `SHIREI_TEST_X_DISPLAY` to a disposable X server to exercise selection ownership.
+
+## Trackpad pinch
+
+`FrameInputData.Magnify` holds how much a pinch grew during a frame, from AppKit's
+`magnifyWithEvent:`. It is separate from Ctrl+scroll, so a pinch does not scroll views
+that ignore it. Other backends leave it at zero. Daymark's diagram viewer and LLM Chat's
+image popup use it, so publish this before a release that includes them. Run
+`go test -run TestPinch ./cocoabackend`.
