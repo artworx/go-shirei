@@ -39,6 +39,7 @@ type windowState struct {
 	frameGlyphRuns     []shirei.GlyphRun
 	frameGlyphsAdded   []shirei.GlyphKey
 	frameGlyphsEvicted []shirei.GlyphKey
+	frameEmbeds        []shirei.EmbedPlacement
 	lastProducedW      float32
 	lastProducedH      float32
 	haveFrame          bool

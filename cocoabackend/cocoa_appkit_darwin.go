@@ -504,6 +504,7 @@ func viewMouseDown(self objc.ID, _ objc.SEL, e objc.ID) {
 	defer leave()
 
 	ensureKeyWindow(self)
+	takeKeysBack(self)
 	commitMarkedForInterruption(self)
 	mouseFromEvent(self, e, mouseDown, 0)
 }

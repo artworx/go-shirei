@@ -230,6 +230,8 @@ type FrameOutputData struct {
 	AccessChanged bool // independent of paint changes
 
 	Surfaces []Surface
+	// Embeds are the native views placed this frame. See Embed.
+	Embeds []EmbedPlacement
 
 	PrimaryCopy  string
 	PrimaryPaste bool
@@ -477,6 +479,7 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 			clear(ui.surfaces) // Drop glyph-data references before reusing the frame buffer.
 			g.ResetSlice(&ui.surfaces)
 			g.ResetSlice(&ui.glyphRuns)
+			resetEmbeds()
 		}
 		ui.accessPaintOrder = 0
 		collectFrameArtifacts(ui.current, Rect{Size: ui.current.resolvedSize}, finalPass)
@@ -529,6 +532,7 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 	ui.publishedAccess = append(ui.publishedAccess[:0], ui.access...)
 	output.Surfaces = ui.surfaces
 	output.GlyphRuns = ui.glyphRuns
+	output.Embeds = finishEmbeds()
 	output.ContainerCount = ui.ContainerCount
 	output.ContainerBuilt = ui.ContainerBuilt
 
@@ -984,6 +988,8 @@ type _Container struct {
 	// tree (identity.go), holding its render data, hooks, and interaction
 	// state.
 	node *identNode
+
+	embed EmbedId
 }
 
 // glyphStamp is the per-glyph layout datum kept alongside a line's
@@ -1943,6 +1949,9 @@ func collectFrameArtifacts(container *_Container, clipRect Rect, paint bool) {
 		(skipChildren || container.Transparency == 0)
 	if skipOwn && skipChildren {
 		return
+	}
+	if paint {
+		noteEmbed(container)
 	}
 
 	var resolvedRect Rect

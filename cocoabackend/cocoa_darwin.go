@@ -164,6 +164,7 @@ type ioSurface struct {
 	gpuBusy     bool
 	pendingHash uint64
 	gpuSeq      uint64
+	embeds      []shirei.EmbedPlacement // of the frame it holds
 }
 
 func renderAndPresent() {
@@ -178,6 +179,7 @@ func renderAndPresent() {
 	}
 
 	if currentWindow.havePresented && currentWindow.frameHash == currentWindow.lastPresentedHash && dw == currentWindow.presentW && dh == currentWindow.presentH && !currentWindow.presentDeferred {
+		placeEmbeds(currentWindow.frameEmbeds)
 		shirei.EmitFrameMetrics()
 		return
 	}
@@ -205,6 +207,7 @@ func renderAndPresent() {
 			slot.gpuBusy = true
 			slot.pendingHash = currentWindow.frameHash
 			slot.gpuSeq = currentWindow.gpuSubmitSeq
+			slot.embeds = append(slot.embeds[:0], currentWindow.frameEmbeds...)
 			t := &shirei.ActiveUI().FrameTimings
 			t.Painted = true
 			t.PaintEnd = time.Now()
@@ -216,6 +219,7 @@ func renderAndPresent() {
 	}
 
 	setLayerContents(slot.ref)
+	placeEmbeds(currentWindow.frameEmbeds)
 	currentWindow.lastPresented = slot.ref
 	currentWindow.lastPresentedHash = currentWindow.frameHash
 	currentWindow.presentW, currentWindow.presentH, currentWindow.havePresented = dw, dh, true
@@ -294,6 +298,7 @@ func gpuPresentComplete(surf unsafe.Pointer) {
 		return
 	}
 	setLayerContents(slot.ref)
+	placeEmbeds(slot.embeds)
 	currentWindow.lastPresented = slot.ref
 	currentWindow.lastPresentedHash = slot.pendingHash
 	currentWindow.presentW, currentWindow.presentH, currentWindow.havePresented = slot.w, slot.h, true
@@ -341,6 +346,7 @@ func produceFrame(w, h float64) {
 	currentWindow.frameGlyphRuns = append(currentWindow.frameGlyphRuns[:0], out.GlyphRuns...)
 	currentWindow.frameGlyphsAdded = append(currentWindow.frameGlyphsAdded[:0], out.GlyphsAdded...)
 	currentWindow.frameGlyphsEvicted = append(currentWindow.frameGlyphsEvicted[:0], out.GlyphsEvicted...)
+	currentWindow.frameEmbeds = append(currentWindow.frameEmbeds[:0], out.Embeds...)
 	currentWindow.haveFrame = true
 
 	if out.Copy != "" {

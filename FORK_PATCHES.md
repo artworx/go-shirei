@@ -1,3 +1,24 @@
+# Daymark fork: native embeds and web views
+
+Status: December 23, 2026 addition, for MCP Apps in Daymark's LLM chat.
+
+- `Embed(id)` marks a container as the place of a platform view.
+  `FrameOutputData.Embeds` reports each one's box, the part its clipping
+  ancestors leave visible, corners, view zoom, and `Covered` when a floating
+  container painted later overlaps it. Core does no platform work.
+- Cocoa places views registered with `cocoabackend.AttachEmbed` when the frame
+  that placed them is presented, each in a clip view of its own, and hides
+  them while unplaced, invisible or covered. A click on the Shirei view takes
+  keyboard focus back from an embedded view.
+- `webview` hosts a WKWebView through purego: content only from a custom
+  scheme the app serves, every other navigation refused and reported,
+  a non-persistent data store, and text messages both ways. Elsewhere `New`
+  returns `ErrUnsupported`; Linux is planned.
+
+Verify with `go test -run TestEmbed .` and `go run ./webview/example -exit-after 6s
+-shots /tmp/wv`, which writes the plain, scrolled and covered states of its
+own window (no Screen Recording permission needed).
+
 # Daymark fork: font weights and input fonts
 
 Status: December 22, 2026 addition on top of the v0.10.0 rebase below.

@@ -70,6 +70,7 @@ func scaleFrameArtifacts(z float32) {
 			s.GlyphDataScale = surfaceGlyphScale(s) * z
 		}
 	}
+	scaleEmbeds(z)
 	for i := range ui.glyphRuns {
 		g := &ui.glyphRuns[i]
 		g.Rect = scaleZoomRect(g.Rect, z)

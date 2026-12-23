@@ -26,6 +26,9 @@ type UI struct {
 	accessPaintOrder int
 	surfaces         []Surface
 	glyphRuns        []GlyphRun
+	embedsSeen       []embedSeen
+	embedCovers      []embedCover
+	embedOrder       int
 	surfaceHash      uint64 // hash of last presented surfaces (present skip)
 	SurfaceCount     int    // surfaces emitted last pass
 	ContainerCount   int    // live layout tree (last pass)
