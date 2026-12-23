@@ -131,7 +131,7 @@ func newNative(v *View) (*native, error) {
 	content.Send(sel("addScriptMessageHandler:name:"), messageHandler, nsString(messageName))
 	if v.options.StartScript != "" {
 		script := class("WKUserScript").Send(sel("alloc")).Send(sel("initWithSource:injectionTime:forMainFrameOnly:"),
-			nsString(v.options.StartScript), 0, true) // WKUserScriptInjectionTimeAtDocumentStart
+			nsString(v.options.StartScript), 0, !v.options.AllFrames) // WKUserScriptInjectionTimeAtDocumentStart
 		content.Send(sel("addUserScript:"), script)
 		script.Send(sel("release"))
 	}
@@ -165,7 +165,19 @@ func (n *native) load(url string) {
 	n.web.Send(sel("loadRequest:"), class("NSURLRequest").Send(sel("requestWithURL:"), address))
 }
 
+// quietEval runs a script without the user gesture that WebKit otherwise lends
+// it. It is not public.
+const quietEval = "_evaluateJavaScriptWithoutUserGesture:completionHandler:"
+
+func (n *native) gesturesReal() bool {
+	return objc.Send[bool](n.web, sel("respondsToSelector:"), sel(quietEval))
+}
+
 func (n *native) eval(script string) {
+	if n.gesturesReal() {
+		n.web.Send(sel(quietEval), nsString(script), objc.ID(0))
+		return
+	}
 	n.web.Send(sel("evaluateJavaScript:completionHandler:"), nsString(script), objc.ID(0))
 }
 

@@ -74,6 +74,8 @@ type Options struct {
 	// StartScript runs at the start of the top document, before its own
 	// scripts.
 	StartScript string
+	// AllFrames runs StartScript in the frames of the page too.
+	AllFrames bool
 	// Transparent lets the layout show through where the page has no
 	// background.
 	Transparent bool
@@ -127,6 +129,10 @@ func (v *View) Eval(script string) {
 		v.native.eval(script)
 	}
 }
+
+// GesturesReal reports whether navigator.userActivation in the page means that
+// the user did something. Otherwise Eval sets it too.
+func (v *View) GesturesReal() bool { return v != nil && !v.closed && v.native.gesturesReal() }
 
 // SetZoom scales the page, such as with the app's view zoom.
 func (v *View) SetZoom(zoom float32) {

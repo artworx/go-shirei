@@ -15,7 +15,9 @@ Status: December 23, 2026 addition, for MCP Apps in Daymark's LLM chat.
 - `webview` hosts a WKWebView through purego: content only from a custom
   scheme the app serves, every other navigation refused and reported,
   a non-persistent data store, and text messages both ways. A crashed page
-  reloads twice a minute at most, then `OnCrash` hears of it. Elsewhere `New`
+  reloads twice a minute at most, then `OnCrash` hears of it. `Eval` uses a
+  private WebKit method where it exists, because the public one makes the page
+  look clicked; `GesturesReal` tells whether it does. Elsewhere `New`
   returns `ErrUnsupported`; Linux is planned.
 - `SHIREI_DRIVE_INVISIBLE=1` runs driven tests on macOS in real windows that
   cannot be seen, focused or clicked, for views that need a window.
