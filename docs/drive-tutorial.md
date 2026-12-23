@@ -565,6 +565,7 @@ on the command line.
 `SHIREI_CMD_LOG=1` plus `-v` prints the UDP trace on stderr.
 
 `SHIREI_DRIVE_FOREGROUND=1` brings the window forward.
+`SHIREI_DRIVE_INVISIBLE=1` keeps it real but unseen (macOS).
 
 `Timeout` (UDP read deadline) is 2s; `Pause` after each pointer/key
 inject is 150ms. Both are package constants.

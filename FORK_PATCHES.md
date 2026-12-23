@@ -4,16 +4,21 @@ Status: December 23, 2026 addition, for MCP Apps in Daymark's LLM chat.
 
 - `Embed(id)` marks a container as the place of a platform view.
   `FrameOutputData.Embeds` reports each one's box, the part its clipping
-  ancestors leave visible, corners, view zoom, and `Covered` when a floating
-  container painted later overlaps it. Core does no platform work.
+  ancestors leave visible, corners, view zoom, and the `Covers` where floating
+  containers painted later are over it; `Covered` means nothing is left.
+  `UnderEmbeds` opts decoration out. Core does no platform work.
 - Cocoa places views registered with `cocoabackend.AttachEmbed` when the frame
-  that placed them is presented, each in a clip view of its own, and hides
-  them while unplaced, invisible or covered. A click on the Shirei view takes
+  that placed them is presented, each in a clip view of its own with a hole
+  for each cover, which clicks go through too. Views are hidden while
+  unplaced, invisible or wholly covered. A click on the Shirei view takes
   keyboard focus back from an embedded view.
 - `webview` hosts a WKWebView through purego: content only from a custom
   scheme the app serves, every other navigation refused and reported,
-  a non-persistent data store, and text messages both ways. Elsewhere `New`
+  a non-persistent data store, and text messages both ways. A crashed page
+  reloads twice a minute at most, then `OnCrash` hears of it. Elsewhere `New`
   returns `ErrUnsupported`; Linux is planned.
+- `SHIREI_DRIVE_INVISIBLE=1` runs driven tests on macOS in real windows that
+  cannot be seen, focused or clicked, for views that need a window.
 
 Verify with `go test -run TestEmbed .` and `go run ./webview/example -exit-after 6s
 -shots /tmp/wv`, which writes the plain, scrolled and covered states of its

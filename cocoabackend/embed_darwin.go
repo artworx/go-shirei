@@ -3,21 +3,26 @@
 package cocoabackend
 
 import (
+	"slices"
+
 	"github.com/ebitengine/purego/objc"
 	"go.hasen.dev/shirei"
 )
 
 // Native embeds: an NSView registered under an EmbedId is moved to wherever
 // the frames of a window place that id. Each embed sits in a clip view of its
-// own, so scroll ports cut it as they cut everything else. A view is hidden
-// while a frame does not place it, nothing of it is visible, or floating UI
-// covers it.
+// own, so scroll ports cut it as they cut everything else. Where floating UI
+// is over a view, the clip view has a hole that shows it and lets clicks
+// through. A view is hidden while a frame does not place it, nothing of it is
+// visible, or floating UI covers all of it.
 
 type embedView struct {
 	view   objc.ID // the app's view, retained
 	clip   objc.ID // our clipping parent, retained
 	window *windowState
 	shown  bool
+	holes  []shirei.EmbedCover // cut out of clip, in its coordinates
+	size   nsSize              // of clip, when the holes were cut
 }
 
 var embedViews = map[shirei.EmbedId]*embedView{}
@@ -60,8 +65,73 @@ func ensureEmbedClass() error {
 	}
 	var err error
 	embedClipClass, err = objc.RegisterClass("ShireiEmbedClip", objc.GetClass("NSView"), nil, nil,
-		[]objc.MethodDef{{Cmd: sel("isFlipped"), Fn: viewIsFlipped}})
+		[]objc.MethodDef{
+			{Cmd: sel("isFlipped"), Fn: viewIsFlipped},
+			{Cmd: sel("hitTest:"), Fn: embedHitTest},
+		})
 	return err
+}
+
+// embedHitTest gives clicks in a hole to the view below. The point is in the
+// parent's coordinates, which are the window points of the placements; as two
+// floats it arrives in the same registers as an NSPoint.
+func embedHitTest(self objc.ID, cmd objc.SEL, x, y float64) objc.ID {
+	for _, e := range embedViews {
+		if e.clip != self {
+			continue
+		}
+		origin := objc.Send[nsRect](self, sel("frame")).Origin
+		for _, hole := range e.holes {
+			r := embedRect(hole.Rect)
+			if left, top := x-origin.X-r.Origin.X, y-origin.Y-r.Origin.Y; left >= 0 && top >= 0 && left < r.Size.Width && top < r.Size.Height {
+				return 0
+			}
+		}
+	}
+	return objc.SendSuper[objc.ID](self, cmd, nsPoint{X: x, Y: y})
+}
+
+// canCutHoles: NSBezierPath has had CGPath since macOS 14. Before that, a view
+// hides while anything is over it.
+func canCutHoles() bool {
+	return objc.Send[bool](objc.ID(objc.GetClass("NSBezierPath")), sel("instancesRespondToSelector:"), sel("CGPath"))
+}
+
+// cutHoles masks the clip view so the covers show through it.
+func (e *embedView) cutHoles(visible shirei.Rect, covers []shirei.EmbedCover) {
+	holes := make([]shirei.EmbedCover, len(covers))
+	for i, cover := range covers {
+		cover.Rect.Origin[0] -= visible.Origin[0]
+		cover.Rect.Origin[1] -= visible.Origin[1]
+		holes[i] = cover
+	}
+	size := embedRect(visible).Size
+	if slices.Equal(holes, e.holes) && (size == e.size || len(holes) == 0) {
+		return
+	}
+	e.holes, e.size = holes, size
+	layer := e.clip.Send(sel("layer"))
+	if len(holes) == 0 {
+		layer.Send(sel("setMask:"), objc.ID(0))
+		return
+	}
+	// Even-odd: the box minus the covers, which never overlap each other.
+	bezier := func(r nsRect, radius float64) objc.ID {
+		return objc.ID(objc.GetClass("NSBezierPath")).Send(sel("bezierPathWithRoundedRect:xRadius:yRadius:"), r, radius, radius)
+	}
+	// The box reaches past the view, so no edge of the mask shows at the view's.
+	const past = 10000
+	path := bezier(nsRect{Origin: nsPoint{X: -past, Y: -past}, Size: nsSize{Width: size.Width + 2*past, Height: size.Height + 2*past}}, 0)
+	for _, hole := range holes {
+		r := embedRect(hole.Rect)
+		radius := float64(max(hole.Corners[0], hole.Corners[1], hole.Corners[2], hole.Corners[3]))
+		path.Send(sel("appendBezierPath:"), bezier(r, min(radius, r.Size.Width/2, r.Size.Height/2)))
+	}
+	mask := objc.ID(objc.GetClass("CAShapeLayer")).Send(sel("layer"))
+	mask.Send(sel("setFrame:"), nsRect{Size: size})
+	mask.Send(sel("setFillRule:"), nsString("even-odd"))
+	mask.Send(sel("setPath:"), path.Send(sel("CGPath")))
+	layer.Send(sel("setMask:"), mask)
 }
 
 // placeEmbeds applies one presented frame's placements to the current window.
@@ -77,7 +147,7 @@ func placeEmbeds(placements []shirei.EmbedPlacement) {
 			continue
 		}
 		placed[p.Id] = true
-		show := !p.Covered && p.Visible.Size[0] > 0 && p.Visible.Size[1] > 0
+		show := !p.Covered && p.Visible.Size[0] > 0 && p.Visible.Size[1] > 0 && (len(p.Covers) == 0 || canCutHoles())
 		if e.window != w {
 			e.clip.Send(sel("removeFromSuperview"))
 			w.gView.Send(sel("addSubview:"), e.clip)
@@ -92,6 +162,7 @@ func placeEmbeds(placements []shirei.EmbedPlacement) {
 			if objc.Send[nsRect](e.view, sel("frame")) != inner {
 				e.view.Send(sel("setFrame:"), inner)
 			}
+			e.cutHoles(p.Visible, p.Covers)
 			radius := max(p.Corners[0], p.Corners[1], p.Corners[2], p.Corners[3])
 			e.view.Send(sel("setWantsLayer:"), true)
 			layer := e.view.Send(sel("layer"))

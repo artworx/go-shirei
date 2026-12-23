@@ -876,9 +876,11 @@ type AttrSet struct {
 	// role as animationsSet for YesAnimate), so a hit-testable card can sit
 	// inside a ClickThrough overlay.
 	clickThroughSet bool
-	Focusable       bool // items that can receive focus via clicking or tab-cycling
-	AcceptTab       bool // plain Tab belongs to the focused control; Shift+Tab still cycles
-	FocusTrap       bool // this container wants to be a focus trap (only for modals)
+	// UnderEmbeds: see the UnderEmbeds attribute.
+	UnderEmbeds bool
+	Focusable   bool // items that can receive focus via clicking or tab-cycling
+	AcceptTab   bool // plain Tab belongs to the focused control; Shift+Tab still cycles
+	FocusTrap   bool // this container wants to be a focus trap (only for modals)
 	// TabAfter, when set, orders this container's focusable subtree immediately
 	// after that id in the tab ring. Source-order collect still runs; a post-pass
 	// splices the run. Unset (nil) leaves the subtree where it was collected.

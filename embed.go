@@ -6,8 +6,9 @@ package shirei
 //
 // A native view always sits above everything Shirei paints. A floating
 // container (a popup, menu, tooltip or modal scrim) painted after an embed
-// and overlapping it would be hidden under the view, so the embed is reported
-// as Covered and its owner should hide the view while that lasts.
+// and overlapping it would be hidden under the view, so it is reported in
+// Covers and the view's owner should cut those places out of it. Decoration
+// that may stay under the view, such as a fade, opts out with UnderEmbeds.
 
 // EmbedId names one native view. Its owner chooses it; zero is no embed.
 type EmbedId uint64
@@ -21,11 +22,24 @@ type EmbedPlacement struct {
 	// It is empty when nothing of the embed shows.
 	Visible Rect
 	Corners Vec4
-	// Covered is set while floating UI painted later overlaps Visible.
+	// Covers are the floating containers painted later that overlap Visible.
+	// They do not overlap each other.
+	Covers []EmbedCover
+	// Covered is set when one of them hides all of Visible.
 	Covered bool
 	// Zoom is the view zoom the rest of the frame is painted at.
 	Zoom float32
 }
+
+// EmbedCover is a part of an embed that floating UI is over, in window points.
+type EmbedCover struct {
+	Rect    Rect
+	Corners Vec4
+}
+
+// UnderEmbeds lets native views draw over this floating container instead of
+// making room for it. Use it for decoration only.
+func UnderEmbeds(a *AttrSet) { a.UnderEmbeds = true }
 
 // Embed makes the current container the place of native view id. Size the
 // container as usual; the native view takes its box. An embed whose container
@@ -39,7 +53,7 @@ func Embed(id EmbedId) {
 
 // embedCover is a floating container's visible box, in paint order.
 type embedCover struct {
-	rect  Rect
+	EmbedCover
 	order int
 }
 
@@ -50,8 +64,8 @@ type embedSeen struct {
 
 // noteEmbed runs for each painted container in paint order.
 func noteEmbed(c *_Container) {
-	if c.Floats {
-		ui.embedCovers = append(ui.embedCovers, embedCover{c.ScreenRect, ui.embedOrder})
+	if c.Floats && !c.UnderEmbeds {
+		ui.embedCovers = append(ui.embedCovers, embedCover{EmbedCover{c.ScreenRect, c.Corners}, ui.embedOrder})
 	}
 	if c.embed != 0 {
 		ui.embedsSeen = append(ui.embedsSeen, embedSeen{EmbedPlacement{
@@ -79,14 +93,49 @@ func finishEmbeds() []EmbedPlacement {
 			p.Visible = Rect{}
 		}
 		for _, cover := range ui.embedCovers {
-			if cover.order > seen.order && rectsOverlap(cover.rect, p.Visible) {
-				p.Covered = true
-				break
+			if cover.order > seen.order && rectsOverlap(cover.Rect, p.Visible) {
+				p.Covers = addCover(p.Covers, cover.EmbedCover)
 			}
+		}
+		for _, cover := range p.Covers {
+			p.Covered = p.Covered || rectContains(cover.Rect, p.Visible)
 		}
 		out = append(out, p)
 	}
 	return out
+}
+
+// addCover adds a cover, joining it with those it overlaps.
+func addCover(covers []EmbedCover, add EmbedCover) []EmbedCover {
+	for i := 0; i < len(covers); i++ {
+		old := covers[i]
+		if !rectsOverlap(old.Rect, add.Rect) {
+			continue
+		}
+		switch {
+		case rectContains(old.Rect, add.Rect):
+			return covers
+		case !rectContains(add.Rect, old.Rect):
+			add = EmbedCover{Rect: rectUnion(old.Rect, add.Rect)}
+		}
+		covers = append(covers[:i], covers[i+1:]...)
+		i = -1 // the joined one may reach others
+	}
+	return append(covers, add)
+}
+
+func rectContains(outer, inner Rect) bool {
+	return outer.Origin[0] <= inner.Origin[0] && outer.Origin[1] <= inner.Origin[1] &&
+		outer.Origin[0]+outer.Size[0] >= inner.Origin[0]+inner.Size[0] &&
+		outer.Origin[1]+outer.Size[1] >= inner.Origin[1]+inner.Size[1]
+}
+
+func rectUnion(a, b Rect) Rect {
+	x, y := min(a.Origin[0], b.Origin[0]), min(a.Origin[1], b.Origin[1])
+	return Rect{Origin: Vec2{x, y}, Size: Vec2{
+		max(a.Origin[0]+a.Size[0], b.Origin[0]+b.Size[0]) - x,
+		max(a.Origin[1]+a.Size[1], b.Origin[1]+b.Size[1]) - y,
+	}}
 }
 
 func rectsOverlap(a, b Rect) bool {
@@ -98,6 +147,13 @@ func rectsOverlap(a, b Rect) bool {
 }
 
 func scaleEmbeds(z float32) {
+	for i := range ui.embedCovers {
+		c := &ui.embedCovers[i].EmbedCover
+		c.Rect = scaleZoomRect(c.Rect, z)
+		for j := range c.Corners {
+			c.Corners[j] *= z
+		}
+	}
 	for i := range ui.embedsSeen {
 		e := &ui.embedsSeen[i].placement
 		e.Rect = scaleZoomRect(e.Rect, z)

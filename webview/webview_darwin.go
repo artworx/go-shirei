@@ -5,8 +5,10 @@ package webview
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -24,7 +26,13 @@ type native struct {
 	web     objc.ID
 	content objc.ID // its user content controller
 	tasks   map[objc.ID]bool
+	crashes []time.Time // recent ones
 }
+
+const (
+	crashesMost = 2 // within crashWindow; one more ends the reloading
+	crashWindow = time.Minute
+)
 
 const messageName = "shirei"
 
@@ -139,6 +147,9 @@ func newNative(v *View) (*native, error) {
 	}
 	if v.options.Inspectable && web.Send(sel("respondsToSelector:"), sel("setInspectable:")) != 0 {
 		web.Send(sel("setInspectable:"), true)
+	}
+	if occlusion := sel("_setWindowOcclusionDetectionEnabled:"); cocoabackend.Invisible() && objc.Send[bool](web, sel("respondsToSelector:"), occlusion) {
+		web.Send(occlusion, false) // a private switch, for tests: paint though nobody sees it
 	}
 	n := &native{view: v, web: web, content: content.Send(sel("retain")), tasks: map[objc.ID]bool{}}
 	natives[web] = n
@@ -310,11 +321,25 @@ func createWindow(_ objc.ID, _ objc.SEL, web, _, action, _ objc.ID) objc.ID {
 	return 0
 }
 
-// contentEnded reloads a page whose web process crashed or was killed.
+// contentEnded reloads a page whose web process crashed or was killed, unless
+// it keeps happening.
 func contentEnded(_ objc.ID, _ objc.SEL, web objc.ID) {
-	if natives[web] != nil {
-		web.Send(sel("reload"))
+	n := natives[web]
+	if n == nil {
+		return
 	}
+	now := time.Now()
+	n.crashes = slices.DeleteFunc(n.crashes, func(at time.Time) bool { return now.Sub(at) > crashWindow })
+	n.crashes = append(n.crashes, now)
+	if len(n.crashes) <= crashesMost {
+		web.Send(sel("reload"))
+		return
+	}
+	later(func() {
+		if natives[web] == n && n.view.options.OnCrash != nil {
+			n.view.options.OnCrash()
+		}
+	})
 }
 
 // callPolicy calls an Objective-C block of type void (^)(NSInteger).

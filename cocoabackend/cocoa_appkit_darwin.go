@@ -4,6 +4,7 @@ package cocoabackend
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"structs"
 	"sync"
@@ -891,12 +892,23 @@ func setupWindow(title string, width, height int) {
 	} else {
 		currentWindow.gWindow.Send(sel("center"))
 	}
+	if winInvisible {
+		hideFromUser(currentWindow.gWindow)
+	}
 	if winQuiet {
 		currentWindow.gWindow.Send(sel("orderFront:"), objc.ID(0))
 	} else {
 		currentWindow.gWindow.Send(sel("makeKeyAndOrderFront:"), objc.ID(0))
 	}
 	updateWindowPosition(currentWindow)
+}
+
+func hideFromUser(window objc.ID) {
+	nsApp().Send(sel("setActivationPolicy:"), 1) // NSApplicationActivationPolicyAccessory
+	// Under the wallpaper, because macOS does not paint a transparent window.
+	window.Send(sel("setLevel:"), math.MinInt32+10)
+	window.Send(sel("setCollectionBehavior:"), uint(1<<4|1<<6)) // stationary, not in the window cycle
+	window.Send(sel("setIgnoresMouseEvents:"), true)
 }
 
 func setupOverlayWindow(w objc.ID, width, height int) {

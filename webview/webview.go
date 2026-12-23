@@ -2,7 +2,7 @@
 //
 // A View is a native view placed through shirei.Embed: build a container of
 // the size you want and call Place inside it. The view draws above everything
-// Shirei paints, so it hides itself while floating UI covers it (see
+// Shirei paints, so floating UI over it cuts a hole in it (see
 // shirei.EmbedPlacement).
 //
 // The page can only load what the app serves under the custom Scheme, and every
@@ -49,7 +49,8 @@ type Response struct {
 type Navigation struct {
 	URL       string
 	MainFrame bool
-	// ByUser is set when the user clicked a link, rather than script.
+	// ByUser is set for a followed link. A script can click a link too, so
+	// this does not prove that the user meant to go there.
 	ByUser bool
 	// NewWindow is set for target=_blank and window.open.
 	NewWindow bool
@@ -67,6 +68,9 @@ type Options struct {
 	OnMessage func(text string, mainFrame bool)
 	// OnNavigate hears of refused navigations.
 	OnNavigate func(Navigation)
+	// OnCrash is called when the page's process died so often that it is no
+	// longer reloaded. A first crash only reloads the page.
+	OnCrash func()
 	// StartScript runs at the start of the top document, before its own
 	// scripts.
 	StartScript string

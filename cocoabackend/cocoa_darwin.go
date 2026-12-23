@@ -36,6 +36,7 @@ var (
 	winW           int
 	winH           int
 	winQuiet       bool
+	winInvisible   bool
 	winTransparent bool
 	winUndecorated bool
 	winOverlay     bool
@@ -47,6 +48,17 @@ var (
 func SetupQuiet() {
 	winQuiet = true
 }
+
+// SetupInvisible gives the app real windows that nobody sees: behind the
+// wallpaper, deaf to the mouse, never focused and without a Dock icon. It is for tests of
+// native views, which need a window. Call before Run.
+func SetupInvisible() {
+	SetupQuiet()
+	winInvisible = true
+}
+
+// Invisible reports whether SetupInvisible was called.
+func Invisible() bool { return winInvisible }
 
 // SetupTransparent preserves per-pixel alpha through the window compositor.
 // Call before Run.
