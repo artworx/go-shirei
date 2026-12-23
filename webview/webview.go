@@ -1,9 +1,17 @@
 // Package webview embeds a platform web view in a Shirei layout.
 //
-// A View is a native view placed through shirei.Embed: build a container of
-// the size you want and call Place inside it. The view draws above everything
-// Shirei paints, so floating UI over it cuts a hole in it (see
+// Build a container of the size you want and call Place inside it.
+//
+// On macOS the view is a WKWebView placed through shirei.Embed. It draws above
+// everything Shirei paints, so floating UI over it cuts a hole in it (see
 // shirei.EmbedPlacement).
+//
+// On Linux, on X11 and Wayland alike, it is a WebKitGTK view that draws off
+// screen: the page is an image in the layout, and Place hands it the input over
+// that image. It needs libwebkit2gtk-4.1 on the user's system, version 2.40 or
+// newer. Page processes run in WebKit's sandbox where bubblewrap works. Not
+// supported there: context menus, file choosers, tooltips, the pointer's
+// shape, and showing text while an input method composes it.
 //
 // The page can only load what the app serves under the custom Scheme, and every
 // navigation away from it is refused and reported to OnNavigate instead. Pages
@@ -17,7 +25,7 @@
 // Every method must run on the UI thread, inside a frame or a shirei.Post
 // callback. Callbacks run there too, under the frame lock.
 //
-// Supported on macOS (WKWebView). Elsewhere New returns ErrUnsupported.
+// Elsewhere New returns ErrUnsupported.
 package webview
 
 import (
@@ -47,7 +55,8 @@ type Response struct {
 // Navigation is a page's attempt to leave what the app serves: a link, a
 // form, a redirect or window.open.
 type Navigation struct {
-	URL       string
+	URL string
+	// MainFrame is always set on Linux, where WebKit does not tell.
 	MainFrame bool
 	// ByUser is set for a followed link. A script can click a link too, so
 	// this does not prove that the user meant to go there.
@@ -79,7 +88,8 @@ type Options struct {
 	// Transparent lets the layout show through where the page has no
 	// background.
 	Transparent bool
-	// Inspectable allows Safari's Web Inspector to attach.
+	// Inspectable allows Safari's Web Inspector to attach, or on Linux the one
+	// that WEBKIT_INSPECTOR_SERVER names.
 	Inspectable bool
 }
 
@@ -112,7 +122,7 @@ func New(options Options) (*View, error) {
 // view should show.
 func (v *View) Place() {
 	if v != nil && !v.closed {
-		shirei.Embed(v.id)
+		v.native.place()
 	}
 }
 
@@ -131,13 +141,23 @@ func (v *View) Eval(script string) {
 }
 
 // GesturesReal reports whether navigator.userActivation in the page means that
-// the user did something. Otherwise Eval sets it too.
+// the user did something, and not just that Eval ran. On Linux Eval always sets
+// it, so there this holds for a few seconds after a click or key in the page.
 func (v *View) GesturesReal() bool { return v != nil && !v.closed && v.native.gesturesReal() }
 
 // SetZoom scales the page, such as with the app's view zoom.
 func (v *View) SetZoom(zoom float32) {
 	if v != nil && !v.closed && zoom > 0 {
 		v.native.setZoom(zoom)
+	}
+}
+
+// SetDark tells the page which theme the app has, for prefers-color-scheme and
+// the page's own controls. Until then it follows the system. On Linux it
+// applies to all views.
+func (v *View) SetDark(dark bool) {
+	if v != nil && !v.closed {
+		v.native.setDark(dark)
 	}
 }
 

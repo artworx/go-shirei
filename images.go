@@ -760,6 +760,17 @@ func ImageViewAt(id ImageId, size Vec2) {
 	})
 }
 
+// FillWithImage shows id over the current container's whole box, in place of a
+// background of its own. A clipping parent cuts it to its corners. Register the
+// pixels at size × Host.WindowScale.
+func FillWithImage(id ImageId) {
+	if ui.current == nil || id == 0 || LookupImage(id) == nil {
+		return
+	}
+	touchImage(id)
+	ui.current.imageId = id
+}
+
 func GetImageId(fpath string) ImageId {
 	return imageIdForKey(fpath)
 }

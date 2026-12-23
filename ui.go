@@ -68,6 +68,13 @@ type UI struct {
 	nextFocused  *identNode // requested focus
 	focusVisible bool       // explicit visual indication for current/pending keyboard focus
 
+	// Input capture (see CaptureInput).
+	captures      []inputCapture // asked for in the last pass
+	keyCapture    *identNode
+	scrollCapture *identNode
+	captured      CapturedInput
+	passedScroll  Vec2
+
 	// Widget command queue (per-UI).
 	pendingCommands map[_CommandKey]pendingCommand
 

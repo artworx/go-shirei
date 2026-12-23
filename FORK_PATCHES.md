@@ -12,17 +12,32 @@ Status: December 23, 2026 addition, for MCP Apps in Daymark's LLM chat.
   for each cover, which clicks go through too. Views are hidden while
   unplaced, invisible or wholly covered. A click on the Shirei view takes
   keyboard focus back from an embedded view.
-- `webview` hosts a WKWebView through purego: content only from a custom
-  scheme the app serves, every other navigation refused and reported,
-  a non-persistent data store, and text messages both ways. A crashed page
-  reloads twice a minute at most, then `OnCrash` hears of it. `Eval` uses a
-  private WebKit method where it exists, because the public one makes the page
-  look clicked; `GesturesReal` tells whether it does. Elsewhere `New`
-  returns `ErrUnsupported`; Linux is planned.
+- `webview` shows web pages: content only from a custom scheme the app serves,
+  every other navigation refused and reported, a non-persistent data store, and
+  text messages both ways. A crashed page reloads twice a minute at most, then
+  `OnCrash` hears of it. `GesturesReal` tells whether a page that looks clicked
+  was, as a script the app runs in it can make it look so. `SetDark` sets the
+  theme the page sees.
+  - macOS: a WKWebView through purego, placed with `Embed`. `Eval` uses a
+    private WebKit method where it exists, because the public one counts as a click.
+  - Linux (amd64, arm64): WebKitGTK 4.1 through purego, 2.40 or newer, opened at
+    run time, on a GTK thread of its own. The page draws off screen, shows as an
+    image in the layout, and gets the input over it as GDK events, so X11 and
+    Wayland work alike and floating UI needs no holes. `<select>` lists are drawn
+    by Shirei. On Wayland, where only a focused window has the clipboard, a script
+    in the page passes copied and pasted text through the app's window. Page
+    processes are sandboxed where bubblewrap works. JavaScriptCore takes SIGUSR1,
+    and its handlers are changed to run on the signal stack, as Go needs.
+  - Elsewhere `New` returns `ErrUnsupported`.
+- `CaptureInput` gives a container the wheel while hovered and the keyboard while
+  focused, before anything else in the window sees them; `PassScroll` hands
+  unused wheel input back. `FillWithImage` shows an image in the current container.
 - `SHIREI_DRIVE_INVISIBLE=1` runs driven tests on macOS in real windows that
   cannot be seen, focused or clicked, for views that need a window.
 
-Verify with `go test -run TestEmbed .` and `go run ./webview/example -exit-after 6s
+Verify with `go test -run 'TestEmbed|TestCaptureInput' .`. On Linux with
+`libwebkit2gtk-4.1-0` and a display, which may be Xvfb or a headless compositor,
+run `go test ./webview` under both X11 and Wayland. On macOS run `go run ./webview/example -exit-after 6s
 -shots /tmp/wv`, which writes the plain, scrolled and covered states of its
 own window (no Screen Recording permission needed).
 

@@ -356,6 +356,7 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 		// (or the first/last stop if nothing is).
 		ui.prevFocused = ui.focused
 		ui.focused = ui.nextFocused
+		captureKeys()
 		_cycleFocusOnTab(ui.focused)
 
 		// detect hovers based on last frame artifacts
@@ -374,6 +375,7 @@ func RunFrameFnLocked(frameFn FrameFn) FrameOutputData {
 				break
 			}
 		}
+		captureScroll()
 
 		// touch hit chains (same timing and geometry as hover, per contact)
 		g.ResetSlice(&ui.touchingList)

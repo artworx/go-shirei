@@ -187,6 +187,16 @@ func (n *native) setZoom(zoom float32) {
 	}
 }
 
+func (n *native) setDark(dark bool) {
+	name := "NSAppearanceNameAqua"
+	if dark {
+		name = "NSAppearanceNameDarkAqua"
+	}
+	n.web.Send(sel("setAppearance:"), class("NSAppearance").Send(sel("appearanceNamed:"), nsString(name)))
+}
+
+func (n *native) place() { shirei.Embed(n.view.id) }
+
 func (n *native) close() {
 	delete(natives, n.web)
 	for task := range n.tasks {
